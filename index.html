@@ -105,6 +105,8 @@ input[type=text]{font:inherit;color:var(--ink);background:var(--bg);border:1px s
 .day.due .q.vence,.day.due .q:only-of-type{color:var(--accent);font-weight:600}
 .day .h.todo{color:var(--accent);font-size:1.05rem}
 .goal.paid{opacity:.75}
+.partbox{display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:10px;background:var(--bg)}
+.partnote{margin:0}
 .paidbox{display:flex;flex-direction:column;gap:10px}
 .paidbox summary{cursor:pointer;font-weight:600;color:var(--ok);margin-bottom:8px}
 .gact{flex-wrap:wrap}
@@ -255,9 +257,9 @@ button.btn:disabled{opacity:.6;cursor:wait}
       var st = (left<=1 ? 'ok' : (g.due<TODAY ? 'miss' : ''))+(g.star?' star':'');
       if(editing===g.id){ h += goalForm(g); return; }
       h += '<div class="goal '+st+'"><div class="gtop"><div class="gname"><button class="starbtn" data-star="'+g.id+'" aria-pressed="'+(g.star?'true':'false')+'" title="'+(g.star?'Quitar de destacadas':'Destacar')+'">'+(g.star?'★':'☆')+'</button>'+esc(g.name)+'</div><div class="gamt num">'+money(g.amount)+'</div></div>'+
-        '<div class="gbar"><i style="width:'+p.toFixed(1)+'%"></i></div>'+
+        '<div class="gbar"><i style="width:'+p.toFixed(1)+'%"></i></div>'+partRow(g)+
         '<div class="gtop note"><span>'+(left<=1?'✓ Cubierta':(g.flex? (g.noDate?'Con '+hm(+g.hrs)+' por día no llegás en 5 años':'Fecha automática: '+fdate(g.due)+' · trabajando '+hm(+g.hrs)+' por día · faltan '+money(left)) : (g.due<TODAY?'Venció el '+fdate(g.due)+' · faltaron '+money(left):'Vence el '+fdate(g.due)+' · faltan '+money(left))))+'</span>'+
-        '<span class="gact"><button class="link" data-pay="'+g.id+'">Marcar pagada</button><button class="link" data-edit="'+g.id+'">Editar</button><button class="link" data-del="'+g.id+'">'+(confirmDel===g.id?'¿Borrar? Tocá de nuevo':'Borrar')+'</button></span></div></div>';
+        '<span class="gact"><button class="link" data-part="'+g.id+'">Pagué una parte</button><button class="link" data-pay="'+g.id+'">Marcar pagada</button><button class="link" data-edit="'+g.id+'">Editar</button><button class="link" data-del="'+g.id+'">'+(confirmDel===g.id?'¿Borrar? Tocá de nuevo':'Borrar')+'</button></span></div></div>';
     });
     if(editing==='new') h += goalForm({id:'new',name:'',amount:'',due:''});
     h += '</div>';
@@ -398,6 +400,42 @@ button.btn:disabled{opacity:.6;cursor:wait}
     out+='<div class="row"><button class="btn" id="simadd">Agregar a mis metas</button><button class="btn ghost" id="simclear">Limpiar</button></div>';
     return out;
   }
+  // Pagos parciales: la meta pasa a mostrar lo que falta y se descuenta de la plata que tenés
+  var partEdit = null;
+  function partRow(g){
+    if(partEdit===g.id){
+      return '<div class="partbox"><div class="row"><label for="partamt">¿Cuánto pagaste? ($)<input id="partamt" type="number" min="0" step="100" inputmode="decimal" placeholder="0"></label>'+
+        '<button class="btn" data-savepart="'+g.id+'">Guardar pago</button><button class="btn ghost" id="cancelpart">Cancelar</button></div>'+
+        '<p class="note">Se resta de esta meta y de la plata que tenés.</p></div>';
+    }
+    if(g.parts && g.parts.length){
+      var sum=g.parts.reduce(function(a,x){return a+(+x.a||0);},0), last=g.parts[g.parts.length-1];
+      return '<p class="note partnote">Ya pagaste <b class="num">'+money(sum)+'</b> de '+money(g.orig||((+g.amount||0)+sum))+' ('+g.parts.length+' pago'+(g.parts.length===1?'':'s')+', el último el '+fdate(last.d)+') · <button class="link" data-unpart="'+g.id+'">Deshacer</button></p>';
+    }
+    return '';
+  }
+  function bindPart(){
+    app.querySelectorAll('[data-part]').forEach(function(b){ b.onclick=function(){ partEdit=b.getAttribute('data-part'); render(); var i=document.getElementById('partamt'); if(i) i.focus(); }; });
+    on('cancelpart',function(){ partEdit=null; render(); });
+    var pi=document.getElementById('partamt'); if(pi) pi.onkeydown=function(e){ if(e.key==='Enter'){ var sb=app.querySelector('[data-savepart]'); if(sb) sb.click(); } };
+    app.querySelectorAll('[data-savepart]').forEach(function(b){ b.onclick=function(){
+      var id=b.getAttribute('data-savepart'), v=num('partamt'); if(!(v>0)){ partEdit=null; render(); return; }
+      var avail=Math.max(0,calc().done);
+      S.goals.forEach(function(g){ if(g.id!==id) return;
+        g.orig = g.orig || (+g.amount||0);
+        v=Math.min(v,+g.amount||0);
+        var dec=Math.min(v,avail); S.have=(+S.have||0)-dec;
+        g.parts=(g.parts||[]).concat([{d:TODAY,a:v,dec:dec}]);
+        g.amount=Math.round(((+g.amount||0)-v)*100)/100;
+        if(g.amount<=0.5){ g.paid=true; g.paidOn=TODAY; g.amount=g.orig; g.fromHave=g.parts.reduce(function(a,x){return a+(+x.dec||0);},0); g.fromEarn=0; }
+      });
+      partEdit=null; save(); }; });
+    app.querySelectorAll('[data-unpart]').forEach(function(b){ b.onclick=function(){ var id=b.getAttribute('data-unpart');
+      S.goals.forEach(function(g){ if(g.id!==id || !g.parts) return;
+        S.have=(+S.have||0)+g.parts.reduce(function(a,x){return a+(+x.dec||0);},0);
+        g.amount=g.orig||g.amount; delete g.parts; delete g.orig; });
+      save(); }; });
+  }
   function goalForm(g){
     return '<div class="goal editing"><div class="row"><label for="gname">Nombre<input id="gname" type="text" maxlength="40" value="'+esc(g.name)+'" placeholder="Ej: Alquiler"></label>'+
       '<label for="gamt">Monto ($)<input id="gamt" type="number" min="0" step="100" value="'+(g.amount||'')+'"></label>'+
@@ -435,7 +473,7 @@ button.btn:disabled{opacity:.6;cursor:wait}
         var dec=Math.min(+g.amount||0, avail);
         S.have=(+S.have||0)-dec; g.paid=true; g.paidOn=TODAY; g.fromHave=dec; g.fromEarn=0; } }); save(); }; });
     app.querySelectorAll('[data-unpay]').forEach(function(b){ b.onclick=function(){ var id=b.getAttribute('data-unpay');
-      S.goals.forEach(function(g){ if(g.id===id){ S.have=(+S.have||0)+(+g.fromHave||0); delete g.paid; delete g.paidOn; delete g.fromHave; delete g.fromEarn; } }); save(); }; });
+      S.goals.forEach(function(g){ if(g.id===id){ S.have=(+S.have||0)+(+g.fromHave||0); delete g.paid; delete g.paidOn; delete g.fromHave; delete g.fromEarn; delete g.parts; delete g.orig; } }); save(); }; });
     var sb=document.getElementById('simbox'); if(sb) sb.ontoggle=function(){ simOpen=sb.open; };
     ['sname','samt','scuotas','sdue'].forEach(function(id){ var el=document.getElementById(id); if(!el) return;
       el.oninput=function(){ sim={name:val('sname'),amount:val('samt'),cuotas:val('scuotas'),due:val('sdue')}; document.getElementById('simout').innerHTML=simResult(calc()); bindSim(); }; });
@@ -450,6 +488,7 @@ button.btn:disabled{opacity:.6;cursor:wait}
     var bi=document.getElementById('bkin'); if(bi) bi.onchange=function(){ if(bi.files[0]) importBackup(bi.files[0]); };
     app.querySelectorAll('[data-star]').forEach(function(b){ b.onclick=function(){ var id=b.getAttribute('data-star');
       S.goals.forEach(function(g){ if(g.id===id){ if(g.star) delete g.star; else g.star=true; } }); save(); }; });
+    bindPart();
     on('pastdays',function(){ showPast=!showPast; render(); });
     on('moremonths',function(){ showAll=!showAll; render(); });
     on('addgoal',function(){ editing='new'; render(); var n=document.getElementById('gname'); if(n) n.focus(); });
