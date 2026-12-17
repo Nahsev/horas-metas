@@ -105,6 +105,8 @@ input[type=text]{font:inherit;color:var(--ink);background:var(--bg);border:1px s
 .day.due .q.vence,.day.due .q:only-of-type{color:var(--accent);font-weight:600}
 .day .h.todo{color:var(--accent);font-size:1.05rem}
 .goal.paid{opacity:.75}
+.venexnote{margin:0}
+.venexnote a{color:var(--accent);font-weight:600}
 .partbox{display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:10px;background:var(--bg)}
 .partnote{margin:0}
 .paidbox{display:flex;flex-direction:column;gap:10px}
@@ -260,7 +262,7 @@ button.btn:disabled{opacity:.6;cursor:wait}
       var st = (left<=1 ? 'ok' : (g.due<TODAY ? 'miss' : ''))+(g.star?' star':'');
       if(editing===g.id){ h += goalForm(g); return; }
       h += '<div class="goal '+st+'"><div class="gtop"><div class="gname"><button class="starbtn" data-star="'+g.id+'" aria-pressed="'+(g.star?'true':'false')+'" title="'+(g.star?'Quitar de destacadas':'Destacar')+'">'+(g.star?'★':'☆')+'</button>'+esc(g.name)+'</div><div class="gamt num">'+money(g.amount)+'</div></div>'+
-        '<div class="gbar"><i style="width:'+p.toFixed(1)+'%"></i></div>'+partRow(g)+
+        '<div class="gbar"><i style="width:'+p.toFixed(1)+'%"></i></div>'+partRow(g)+venexRow(g)+
         '<div class="gtop note"><span>'+(left<=1?'✓ Cubierta':(g.flex? (g.noDate?'Con '+hm(+g.hrs)+' por día no llegás en 5 años':'Fecha automática: '+fdate(g.due)+' · trabajando '+hm(+g.hrs)+' por día · faltan '+money(left)) : (g.due<TODAY?'Venció el '+fdate(g.due)+' · faltaron '+money(left):'Vence el '+fdate(g.due)+' · faltan '+money(left))))+'</span>'+
         '<span class="gact"><button class="link" data-part="'+g.id+'">Pagué una parte</button><button class="link" data-pay="'+g.id+'">Marcar pagada</button><button class="link" data-edit="'+g.id+'">Editar</button><button class="link" data-del="'+g.id+'">'+(confirmDel===g.id?'¿Borrar? Tocá de nuevo':'Borrar')+'</button></span></div></div>';
     });
@@ -280,6 +282,8 @@ button.btn:disabled{opacity:.6;cursor:wait}
     // proponer fecha
     h += '<details class="panel sim"'+(propOpen?' open':'')+' id="propbox"><summary>¿Cuándo puedo pagar algo nuevo?</summary>';
     h += '<p class="note">Poné qué es, cuánto sale y cuántas horas por día podés trabajar. Te digo qué día la podés comprar, pagando primero tus otras metas.</p>';
+    h += '<div class="row"><label for="plink">Link de Venex (opcional)<input id="plink" type="url" inputmode="url" value="'+esc(prop.link||'')+'" placeholder="Pegá el link y completo nombre y precio"></label></div>';
+    if(propMsg) h += '<p class="note" id="propmsg">'+propMsg+'</p>';
     h += '<div class="row"><label for="pname">Qué es<input id="pname" type="text" maxlength="40" value="'+esc(prop.name)+'" placeholder="Ej: Bafle nuevo"></label>'+
       '<label for="pamt">Cuánto sale ($)<input id="pamt" type="number" min="0" step="100" inputmode="decimal" value="'+esc(prop.amount)+'"></label></div>';
     h += '<div class="row"><label for="phrs">Horas por día que podés trabajar<input id="phrs" type="number" min="0.5" max="16" step="0.5" inputmode="decimal" value="'+esc(prop.hrs||defaultHrs(c))+'"></label></div>';
@@ -342,7 +346,44 @@ button.btn:disabled{opacity:.6;cursor:wait}
     for(var i=0;i<n;i++) out.push({id:'sim_'+i,name:(sim.name||'Lo nuevo')+(n>1?' ('+(i+1)+'/'+n+')':''),amount:amt,due:addMonths(due,i)});
     return out;
   }
-  var prop = {name:'',amount:'',hrs:''};
+  // ---- Links de Venex: el precio se trae del servidor y se actualiza solo ----
+  function venexLink(u){ u=String(u||'').trim(); if(!u) return ''; if(!/^https?:\/\//i.test(u)) u='https://'+u; try{ var x=new URL(u); return /(^|\.)venex\.com\.ar$/i.test(x.hostname)? 'https://www.venex.com.ar'+x.pathname : null; }catch(e){ return null; } }
+  function fetchPrice(link){ return fetch(API+'/api/price?url='+encodeURIComponent(link)).then(function(r){ return r.json().catch(function(){return {};}).then(function(j){ if(!r.ok) throw new Error(j.error||'No pude leer el precio.'); return j; }); }); }
+  function applyPrice(g, j){
+    var changed=false;
+    g.priceAt=Date.now(); g.stock=j.stock;
+    if(!g.parts && j.price && Math.abs(j.price-(+g.amount||0))>=1){
+      g.prices=g.prices||[{d:TODAY,a:+g.amount||0}]; g.prices.push({d:TODAY,a:j.price}); if(g.prices.length>30) g.prices.shift();
+      g.amount=j.price; changed=true;
+    }
+    if(!g.prices) g.prices=[{d:TODAY,a:+g.amount||0}];
+    return changed;
+  }
+  var refreshing=false;
+  function refreshPrices(force){
+    if(refreshing) return; var list=goals().filter(function(g){ return g.link && (force || !g.priceAt || Date.now()-g.priceAt>6*3600*1000); });
+    if(!list.length) return; refreshing=true;
+    var i=0, any=false;
+    (function next(){
+      if(i>=list.length){ refreshing=false; if(any) save(); else { persist(); render(); } return; }
+      var g=list[i++];
+      fetchPrice(g.link).then(function(j){ if(applyPrice(g,j)) any=true; g.priceErr=''; })
+      .catch(function(e){ g.priceErr=e.message; })
+      .then(next);
+    })();
+  }
+  function venexRow(g){
+    if(!g.link) return '';
+    var p=g.prices||[], first=p.length? p[0].a : null, diff=first!=null? (+g.amount||0)-first : 0;
+    var t='<p class="note venexnote"><a href="'+esc(g.link)+'" target="_blank" rel="noopener noreferrer">Ver en Venex ↗</a>';
+    if(g.priceErr) t+=' · '+esc(g.priceErr);
+    else if(g.priceAt) t+=' · precio actualizado '+(new Date(g.priceAt).toDateString()===new Date().toDateString()?'hoy a las '+new Date(g.priceAt).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'}):'el '+fdate(ymd(new Date(g.priceAt))));
+    if(Math.abs(diff)>=1 && p.length) t+=' · '+(diff>0?'subió ':'bajó ')+money(Math.abs(diff))+' desde el '+fdate(p[0].d);
+    if(g.stock===false) t+=' · <b>sin stock</b>';
+    return t+'</p>';
+  }
+  function withLink(g, raw){ var l=venexLink(raw); if(l){ if(g.link!==l){ g.link=l; delete g.priceAt; } } else if(String(raw||'').trim()===''){ delete g.link; delete g.prices; delete g.priceAt; delete g.stock; delete g.priceErr; } return g; }
+  var prop = {name:'',amount:'',hrs:'',link:''}, propMsg='';
   function defaultHrs(c){ return Math.max(1, Math.round(c.hoursPerDay||0) || 6); }
   // Simula: trabajás "lim" horas cada día laborable desde hoy. Tus metas se pagan primero, cada una en su fecha.
   // La compra entra el primer día a partir del cual, de ahí en adelante, siempre te alcanza para todo.
@@ -381,9 +422,11 @@ button.btn:disabled{opacity:.6;cursor:wait}
   }
   function bindProp(){
     on('propadd',function(){ var c=calc(), r=propose(c); if(!r||!r.due) return;
-      S.goals.push({id:'g'+Date.now().toString(36)+'_0',name:(prop.name||'Lo nuevo').trim(),amount:r.amt,due:r.due,flex:true,hrs:r.lim,flexAt:Date.now()});
-      prop={name:'',amount:'',hrs:''}; propOpen=false; save(); });
-    on('propclear',function(){ prop={name:'',amount:'',hrs:''}; render(); });
+      var ng={id:'g'+Date.now().toString(36)+'_0',name:(prop.name||'Lo nuevo').trim(),amount:r.amt,due:r.due,flex:true,hrs:r.lim,flexAt:Date.now()};
+      if(venexLink(prop.link)){ withLink(ng, prop.link); ng.priceAt=Date.now(); ng.prices=[{d:TODAY,a:r.amt}]; }
+      S.goals.push(ng); propMsg='';
+      prop={name:'',amount:'',hrs:'',link:''}; propOpen=false; save(); });
+    on('propclear',function(){ prop={name:'',amount:'',hrs:'',link:''}; propMsg=''; render(); });
   }
 
   function simResult(c){
@@ -460,6 +503,7 @@ button.btn:disabled{opacity:.6;cursor:wait}
       (g.flex? '<label for="ghrs">Horas por día que podés trabajar<input id="ghrs" type="number" min="0.5" max="16" step="0.5" value="'+esc(g.hrs)+'"></label>' :
       '<label for="gdue">'+(g.id==='new'?'Vence (primera cuota)':'Vence')+'<input id="gdue" type="date" value="'+(g.due||'')+'"></label>')+
       (g.id==='new'?'<label for="gcuotas">Cuotas mensuales<input id="gcuotas" type="number" min="1" max="36" step="1" value="1"></label>':'')+'</div>'+
+      '<div class="row"><label for="glink">Link de Venex (opcional)<input id="glink" type="url" inputmode="url" value="'+esc(g.link||'')+'" placeholder="https://www.venex.com.ar/..."></label></div>'+
       (g.flex?'<label class="chk"><input id="gflex" type="checkbox" checked> Fecha automática (se mueve sola si cambian tus otras metas)</label>':'')+
       (g.id==='new'?'<p class="note">Si es algo que pagás todos los meses, poné cuántas cuotas son y se crea una meta por mes con el mismo monto.</p>':'')+
       '<p class="note" id="gerr"></p><div class="row"><button class="btn" id="savegoal" data-id="'+g.id+'">Guardar meta</button><button class="btn ghost" id="cancelgoal">Cancelar</button></div></div>';
@@ -497,8 +541,17 @@ button.btn:disabled{opacity:.6;cursor:wait}
       el.oninput=function(){ sim={name:val('sname'),amount:val('samt'),cuotas:val('scuotas'),due:val('sdue')}; document.getElementById('simout').innerHTML=simResult(calc()); bindSim(); }; });
     bindSim();
     var pb=document.getElementById('propbox'); if(pb) pb.ontoggle=function(){ propOpen=pb.open; };
+    var pl=document.getElementById('plink'); if(pl) pl.onchange=function(){
+      prop.link=pl.value; var l=venexLink(pl.value);
+      if(l===null){ propMsg='Ese link no es de Venex. Por ahora el precio solo se trae de venex.com.ar.'; render(); return; }
+      if(!l){ propMsg=''; render(); return; }
+      propMsg='Buscando el precio en Venex… (puede tardar hasta un minuto)'; render();
+      fetchPrice(l).then(function(j){ prop.link=l; if(j.name && !prop.name) prop.name=j.name; if(j.price) prop.amount=String(j.price);
+        propMsg='Precio en Venex: <b class="num">'+money(j.price)+'</b>'+(j.stock===false?' · <b>sin stock</b>':''); propOpen=true; render(); })
+      .catch(function(e){ propMsg=esc(e.message||'No pude leer el precio.'); render(); });
+    };
     ['pname','pamt','phrs'].forEach(function(id){ var el=document.getElementById(id); if(!el) return;
-      el.oninput=function(){ prop={name:val('pname'),amount:val('pamt'),hrs:val('phrs')}; document.getElementById('propout').innerHTML=propResult(calc()); bindProp(); }; });
+      el.oninput=function(){ prop={name:val('pname'),amount:val('pamt'),hrs:val('phrs'),link:val('plink')}; document.getElementById('propout').innerHTML=propResult(calc()); bindProp(); }; });
     bindProp();
     var cb=document.getElementById('cfgbox'); if(cb) cb.ontoggle=function(){ cfgOpen=cb.open; };
     bindAccount();
@@ -517,7 +570,7 @@ button.btn:disabled{opacity:.6;cursor:wait}
       if(fx && fx.checked){
         var hh=num('ghrs'); if(!name){ err.textContent='Ponele un nombre a la meta.'; return; } if(!(amt>0)){ err.textContent='Poné cuánta plata necesitás.'; return; }
         if(!(hh>0)){ err.textContent='Poné cuántas horas por día podés trabajar.'; return; }
-        S.goals.forEach(function(g){ if(g.id===editing){ g.name=name; g.amount=amt; g.hrs=hh; } }); editing=null; save(); return;
+        S.goals.forEach(function(g){ if(g.id===editing){ g.name=name; g.amount=amt; g.hrs=hh; withLink(g, val('glink')); } }); editing=null; save(); return;
       }
       if(fx && !fx.checked){ S.goals.forEach(function(g){ if(g.id===editing){ delete g.flex; delete g.hrs; delete g.flexAt; delete g.noDate; } }); save(); return; }
       var due=document.getElementById('gdue').value;
@@ -527,9 +580,9 @@ button.btn:disabled{opacity:.6;cursor:wait}
       if(due < S.start){ err.textContent='El vencimiento tiene que ser después del '+fdate(S.start)+' (el día en que empezás a contar).'; return; }
       if(editing==='new'){
         var n=Math.max(1,Math.min(36,Math.round(num('gcuotas')||1))), base=Date.now().toString(36);
-        for(var i=0;i<n;i++) S.goals.push({id:'g'+base+'_'+i,name:n>1? name+' ('+(i+1)+'/'+n+')' : name,amount:amt,due:addMonths(due,i)});
+        for(var i=0;i<n;i++) S.goals.push(withLink({id:'g'+base+'_'+i,name:n>1? name+' ('+(i+1)+'/'+n+')' : name,amount:amt,due:addMonths(due,i)}, val('glink')));
       }
-      else S.goals.forEach(function(g){ if(g.id===editing){ g.name=name; g.amount=amt; g.due=due; } });
+      else S.goals.forEach(function(g){ if(g.id===editing){ g.name=name; g.amount=amt; g.due=due; withLink(g, val('glink')); } });
       editing=null; save();
     });
     var gi=document.getElementById('gin'); if(gi) gi.oninput=function(){ document.getElementById('netprev').innerHTML=prev(num('gin')); };
@@ -665,7 +718,8 @@ button.btn:disabled{opacity:.6;cursor:wait}
 
   render();
   pull();
-  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible') pull(); });
+  refreshPrices();
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'){ pull(); refreshPrices(); } });
   window.addEventListener('online',function(){ pull(); });
   if(navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function(){});
   if('serviceWorker' in navigator && location.protocol!=='file:'){
