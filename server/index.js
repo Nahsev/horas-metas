@@ -96,6 +96,57 @@ app.put('/api/data', auth, wrap(async (req, res) => {
   res.status(409).json({ data: cur.data, saved: cur.saved });
 }));
 
+// Precio de un producto de Venex (solo venex.com.ar, para no usar el servidor como proxy de cualquier cosa)
+const priceCache = new Map();
+function venexUrl(u) {
+  try { const x = new URL(String(u || '').trim()); return (x.protocol === 'https:' || x.protocol === 'http:') && /(^|\.)venex\.com\.ar$/i.test(x.hostname) ? 'https://www.venex.com.ar' + x.pathname : null; }
+  catch { return null; }
+}
+function toNum(t) { const n = Number(String(t).replace(/\s/g, '').replace(/\./g, '').replace(',', '.')); return isFinite(n) && n > 0 ? n : null; }
+function parseVenex(html) {
+  const dec = s => s.replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+  let name = null, price = null, m;
+  for (const blk of html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
+    try {
+      const arr = [].concat(JSON.parse(blk[1]));
+      for (const j of arr.flatMap(x => x['@graph'] || [x])) {
+        if (/product/i.test(j['@type'] || '')) {
+          name = name || j.name;
+          const o = [].concat(j.offers || [])[0];
+          if (o && !price) price = Number(o.price || o.lowPrice) || null;
+        }
+      }
+    } catch {}
+  }
+  if (!price && (m = /itemprop=["']price["'][^>]*content=["']([\d.,]+)/i.exec(html))) price = Number(m[1].replace(',', '.')) || null;
+  if (!price && (m = /product:price:amount["'][^>]*content=["']([\d.,]+)/i.exec(html))) price = Number(m[1].replace(',', '.')) || null;
+  const text = dec(html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' '));
+  if (!price && (m = /Precio especial[^$]{0,80}\$\s*([\d.]+(?:,\d+)?)/i.exec(text))) price = toNum(m[1]);
+  if (!price && (m = /\$\s*(\d{1,3}(?:\.\d{3})+)(?!\d)/.exec(text))) price = toNum(m[1]);
+  if (!name && (m = /<meta[^>]+property=["']og:title["'][^>]*content=["']([^"']+)/i.exec(html))) name = dec(m[1]);
+  if (!name && (m = /<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(html))) name = dec(m[1].replace(/<[^>]+>/g, ' '));
+  const stock = /sin stock|agotado/i.test(text) ? false : (/en stock/i.test(text) ? true : null);
+  return { name: name ? String(name).slice(0, 120) : null, price, stock };
+}
+app.get('/api/price', wrap(async (req, res) => {
+  const url = venexUrl(req.query.url);
+  if (!url) return res.status(400).json({ error: 'Por ahora solo funciona con links de venex.com.ar.' });
+  const hit = priceCache.get(url);
+  if (hit && Date.now() - hit.at < 60 * 60 * 1000) return res.json(hit.data);
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 15000);
+  let r;
+  try { r = await fetch(url, { signal: ctl.signal, redirect: 'follow', headers: { 'User-Agent': 'Mozilla/5.0 (compatible; horas-metas/1.0)', 'Accept-Language': 'es-AR' } }); }
+  catch { return res.status(502).json({ error: 'No pude abrir la página de Venex. Probá de nuevo en un rato.' }); }
+  finally { clearTimeout(t); }
+  if (!r.ok) return res.status(502).json({ error: r.status === 404 ? 'Ese producto ya no existe en Venex.' : 'Venex no respondió bien (' + r.status + ').' });
+  const html = (await r.text()).slice(0, 3_000_000);
+  const data = Object.assign({ url, at: Date.now() }, parseVenex(html));
+  if (!data.price) return res.status(422).json({ error: 'No encontré el precio en esa página de Venex.' });
+  priceCache.set(url, { at: Date.now(), data });
+  if (priceCache.size > 500) priceCache.delete(priceCache.keys().next().value);
+  res.json(data);
+}));
+
 app.use((err, req, res, next) => {
   console.error(err);
   res.status(err.status || 500).json({ error: err.status === 503 ? err.message : 'Error del servidor. Probá de nuevo en un rato.' });
