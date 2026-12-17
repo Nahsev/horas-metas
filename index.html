@@ -226,7 +226,7 @@ button.btn:disabled{opacity:.6;cursor:wait}
   }
   function render(){
     resolveFlex();
-    var c = calc(), pct = c.total? Math.min(100, c.done/c.total*100):0, h = '';
+    var c = calc(), mp = maxPlan(c), pct = c.total? Math.min(100, c.done/c.total*100):0, h = '';
     h += '<header><h1>Horas para mis metas</h1><p class="sub">'+(goals().length? goals().length+' meta'+(goals().length===1?'':'s')+' pendiente'+(goals().length===1?'':'s')+' · '+money(c.total)+' en total':(S.goals.length?'Todas tus metas están pagadas':'Todavía no cargaste metas'))+' · te quedás con el '+(100-S.pct)+'% de lo que ganás</p></header>';
     h += '<section class="hero">';
     if(!goals().length){
@@ -235,13 +235,16 @@ button.btn:disabled{opacity:.6;cursor:wait}
       h += '<div class="big"><span class="n">Listo</span><span class="u">ya tenés la plata de todas tus metas pendientes</span></div>';
     } else if(!c.tight){
       h += '<div class="big"><span class="n num">'+money(c.remaining)+'</span><span class="u">sin cubrir y ya pasaron los vencimientos</span></div>';
+    } else if(mp){
+      h += '<div class="big"><span class="n num">'+fh(mp.lim)+'</span><span class="u">horas por día (tu máximo) '+(c.loggedToday?'desde mañana':'desde hoy')+'</span></div>';
+      h += '<p class="msg">Para llegar a todo a tiempo necesitarías <b class="num">'+hm(c.hoursPerDay)+'</b> por día, más que tu máximo. Trabajando '+hm(mp.lim)+' por día, a <b>'+esc(mp.late.n)+'</b> (vence el '+fdate(mp.late.d)+') le faltarían <b class="num">'+money(mp.late.short)+'</b>'+(mp.late.cover?' y la completarías el <b>'+fdate(mp.late.cover)+'</b>':'')+'.'+(mp.allDone?' Terminás de pagar todo el <b>'+fdate(mp.allDone)+'</b>.':'')+'</p>';
     } else {
       h += '<div class="big"><span class="n num">'+fh(c.hoursPerDay)+'</span><span class="u">horas por día '+(c.loggedToday?'desde mañana':'desde hoy')+'</span></div>';
       var wd = wdays(c.from, c.tight.due, false);
       h += '<p class="msg">Tenés que trabajar <b class="num">'+hm(c.hoursPerDay)+'</b> cada día laborable. Así ganás <b class="num">'+money(c.perDay/keep())+'</b> por día, que después de restar el '+S.pct+'% te dejan '+money(c.perDay)+'. '+
         (goals().length>1? 'La meta que más te aprieta es <b>'+esc(c.tight.name)+'</b> (vence el '+fdate(c.tight.due)+', '+wd+' día'+(wd===1?'':'s')+' laborable'+(wd===1?'':'s')+').' : 'Quedan '+wd+' día'+(wd===1?'':'s')+' laborable'+(wd===1?'':'s')+' hasta el '+fdate(c.tight.due)+'.')+'</p>';
     }
-    if(c.tight && c.hoursPerDay>12) h += '<div class="banner">Son más de 12 horas por día porque <b>'+esc(c.tight.name)+'</b> vence muy pronto. Si podés, mové ese vencimiento o sumá la plata que ya tenés.</div>';
+    if(!mp && c.tight && c.hoursPerDay>12) h += '<div class="banner">Son más de 12 horas por día porque <b>'+esc(c.tight.name)+'</b> vence muy pronto. Si podés, mové ese vencimiento o sumá la plata que ya tenés.</div>';
     h += '<div class="bar" aria-hidden="true"><i style="width:'+pct.toFixed(1)+'%"></i></div>';
     h += '<div class="stats">'+stat('Metas',money(c.total))+stat('Tenés',money(Math.max(0,c.done)))+stat('Faltan',money(c.remaining))+stat('Neto por hora',money(c.nr))+'</div>';
     h += '</section>';
@@ -295,7 +298,7 @@ button.btn:disabled{opacity:.6;cursor:wait}
     shown.forEach(function(k){
       var f=c.info[k], d=parse(k), cls='day '+f.st+(k===TODAY?' today':'')+(k===sel?' sel':'')+(dueSet[k]?' due':'');
       var mk = f.st==='ok'?'✓':(f.st==='miss'?'✕':'');
-      var qh = c.nr>0 ? fh(f.quota/c.nr)+' h' : kmoney(f.quota);
+      var qh = c.nr>0 ? fh(Math.min(f.quota/c.nr, S.maxH>0?S.maxH:Infinity))+' h' : kmoney(f.quota);
       var ex = apart(k), todo = !ex && !(f.n>0) && f.st!=='off' && k>=TODAY && f.quota>1;
       var q = (f.quota>1 && f.n>0) ? 'meta '+qh : (todo ? 'a trabajar' : '');
       h += '<button class="'+cls+'" data-k="'+k+'" aria-label="'+fdate(k)+(dueSet[k]?', vence '+esc(dueSet[k]):'')+'"'+(dueSet[k]?' title="Vence: '+esc(dueSet[k])+'"':'')+'><span class="d">'+d.getDate()+(d.getDate()===1||k===shown[0]?' '+MES[d.getMonth()]:'')+'</span>'+
@@ -324,7 +327,7 @@ button.btn:disabled{opacity:.6;cursor:wait}
     h += '<details class="panel" id="cfgbox"'+((cfgOpen||!S.goals.length)?' open':'')+'><summary>Configuración</summary>';
     h += '<div class="row"><label for="rate">Ganás por hora aprox. ($, bruto)<input id="rate" type="number" min="0" step="50" value="'+S.rate+'"></label><label for="pctin">Descuento sobre lo que ganás (%)<input id="pctin" type="number" min="0" max="100" step="1" value="'+S.pct+'"></label></div>';
     h += '<p class="note">El valor por hora se usa para estimar las horas hasta que cargues días con horas; después se usa tu promedio real.</p>';
-    h += '<div class="row"><label for="st">Empiezo a contar<input id="st" type="date" value="'+S.start+'"></label></div>';
+    h += '<div class="row"><label for="st">Empiezo a contar<input id="st" type="date" value="'+S.start+'"></label><label for="maxh">Máximo de horas por día<input id="maxh" type="number" min="0" max="24" step="0.5" inputmode="decimal" value="'+(S.maxH||'')+'" placeholder="Sin límite"></label></div>';
     h += '<div><div class="note" style="margin-bottom:6px">Días que trabajás</div><div class="wd">'+[1,2,3,4,5,6,0].map(function(i){return '<label><input type="checkbox" id="wd'+i+'" data-wd="'+i+'"'+(S.workdays.indexOf(i)>=0?' checked':'')+'>'+DOW[i]+'</label>';}).join('')+'</div></div>';
     h += '<div class="row"><button class="btn" id="savecfg">Guardar configuración</button><button class="btn ghost" id="reset">Borrar días cargados</button></div>';
     h += '<p class="note" id="savenote">'+saveNote()+'</p>';
@@ -436,6 +439,21 @@ button.btn:disabled{opacity:.6;cursor:wait}
         g.amount=g.orig||g.amount; delete g.parts; delete g.orig; });
       save(); }; });
   }
+  // Máximo de horas por día: si el plan pide más, se trabaja el máximo y se avisa qué meta no llega y cuándo se completa
+  function maxPlan(c){
+    var lim=+S.maxH||0; if(!(lim>0) || !c.tight || !(c.nr>0) || c.hoursPerDay<=lim+0.01) return null;
+    var rate=lim*c.nr, money=c.done, cum=0, start=parse(c.from), late=null, allDone=null;
+    var gs=goals().map(function(g){ return {d:g.due<c.from?c.from:g.due, a:+g.amount||0, n:g.name}; }), gi=0;
+    var total=gs.reduce(function(a,g){return a+g.a;},0);
+    for(var i=0;i<=365*5;i++){
+      var k=ymd(add(start,i)); if(isWork(k)) money+=rate;
+      while(gi<gs.length && gs[gi].d<=k){ cum+=gs[gi].a; gi++; if(!late && money<cum-1) late={n:gs[gi-1].n, d:gs[gi-1].d, short:cum-money, need:cum}; }
+      if(late && !late.cover && money>=late.need-1) late.cover=k;
+      if(!allDone && money>=total-1) allDone=k;
+      if(late && late.cover && allDone) break;
+    }
+    return late? {lim:lim, late:late, allDone:allDone} : null;
+  }
   function goalForm(g){
     return '<div class="goal editing"><div class="row"><label for="gname">Nombre<input id="gname" type="text" maxlength="40" value="'+esc(g.name)+'" placeholder="Ej: Alquiler"></label>'+
       '<label for="gamt">Monto ($)<input id="gamt" type="number" min="0" step="100" value="'+(g.amount||'')+'"></label>'+
@@ -529,7 +547,7 @@ button.btn:disabled{opacity:.6;cursor:wait}
     on('savecfg',function(){
       var st=document.getElementById('st').value;
       if(!st){ document.getElementById('savenote').textContent='Elegí desde qué día empezás a contar.'; return; }
-      S.rate=num('rate'); S.pct=Math.min(100,Math.max(0,num('pctin'))); S.start=st;
+      S.rate=num('rate'); S.pct=Math.min(100,Math.max(0,num('pctin'))); S.start=st; S.maxH=Math.min(24,Math.max(0,num('maxh')));
       S.workdays=[].slice.call(app.querySelectorAll('[data-wd]')).filter(function(x){return x.checked;}).map(function(x){return +x.getAttribute('data-wd');});
       save();
     });
