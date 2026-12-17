@@ -282,7 +282,7 @@ button.btn:disabled{opacity:.6;cursor:wait}
     // proponer fecha
     h += '<details class="panel sim"'+(propOpen?' open':'')+' id="propbox"><summary>¿Cuándo puedo pagar algo nuevo?</summary>';
     h += '<p class="note">Poné qué es, cuánto sale y cuántas horas por día podés trabajar. Te digo qué día la podés comprar, pagando primero tus otras metas.</p>';
-    h += '<div class="row"><label for="plink">Link de Venex (opcional)<input id="plink" type="url" inputmode="url" value="'+esc(prop.link||'')+'" placeholder="Pegá el link y completo nombre y precio"></label></div>';
+    h += '<div class="row"><label for="plink">Link de Venex o Mercado Libre (opcional)<input id="plink" type="url" inputmode="url" value="'+esc(prop.link||'')+'" placeholder="Pegá el link y completo nombre y precio"></label></div>';
     if(propMsg) h += '<p class="note" id="propmsg">'+propMsg+'</p>';
     h += '<div class="row"><label for="pname">Qué es<input id="pname" type="text" maxlength="40" value="'+esc(prop.name)+'" placeholder="Ej: Bafle nuevo"></label>'+
       '<label for="pamt">Cuánto sale ($)<input id="pamt" type="number" min="0" step="100" inputmode="decimal" value="'+esc(prop.amount)+'"></label></div>';
@@ -346,8 +346,13 @@ button.btn:disabled{opacity:.6;cursor:wait}
     for(var i=0;i<n;i++) out.push({id:'sim_'+i,name:(sim.name||'Lo nuevo')+(n>1?' ('+(i+1)+'/'+n+')':''),amount:amt,due:addMonths(due,i)});
     return out;
   }
-  // ---- Links de Venex: el precio se trae del servidor y se actualiza solo ----
-  function venexLink(u){ u=String(u||'').trim(); if(!u) return ''; if(!/^https?:\/\//i.test(u)) u='https://'+u; try{ var x=new URL(u); return /(^|\.)venex\.com\.ar$/i.test(x.hostname)? 'https://www.venex.com.ar'+x.pathname : null; }catch(e){ return null; } }
+  // ---- Links de Venex o Mercado Libre: el precio se trae del servidor y se actualiza solo ----
+  function venexLink(u){ u=String(u||'').trim(); if(!u) return ''; if(!/^https?:\/\//i.test(u)) u='https://'+u; try{ var x=new URL(u);
+    if(/(^|\.)venex\.com\.ar$/i.test(x.hostname)) return 'https://www.venex.com.ar'+x.pathname;
+    if(/(^|\.)mercadolibre\.com\.ar$/i.test(x.hostname)) return 'https://'+x.hostname.toLowerCase()+x.pathname;
+    if(/^meli\.la$/i.test(x.hostname)) return 'https://meli.la'+x.pathname;
+    return null; }catch(e){ return null; } }
+  function shopOf(l){ return /venex/i.test(l||'')? 'Venex' : 'Mercado Libre'; }
   function fetchPrice(link){ return fetch(API+'/api/price?url='+encodeURIComponent(link)).then(function(r){ return r.json().catch(function(){return {};}).then(function(j){ if(!r.ok) throw new Error(j.error||'No pude leer el precio.'); return j; }); }); }
   function applyPrice(g, j){
     var changed=false;
@@ -375,7 +380,7 @@ button.btn:disabled{opacity:.6;cursor:wait}
   function venexRow(g){
     if(!g.link) return '';
     var p=g.prices||[], first=p.length? p[0].a : null, diff=first!=null? (+g.amount||0)-first : 0;
-    var t='<p class="note venexnote"><a href="'+esc(g.link)+'" target="_blank" rel="noopener noreferrer">Ver en Venex ↗</a>';
+    var t='<p class="note venexnote"><a href="'+esc(g.link)+'" target="_blank" rel="noopener noreferrer">Ver en '+shopOf(g.link)+' ↗</a>';
     if(g.priceErr) t+=' · '+esc(g.priceErr);
     else if(g.priceAt) t+=' · precio actualizado '+(new Date(g.priceAt).toDateString()===new Date().toDateString()?'hoy a las '+new Date(g.priceAt).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'}):'el '+fdate(ymd(new Date(g.priceAt))));
     if(Math.abs(diff)>=1 && p.length) t+=' · '+(diff>0?'subió ':'bajó ')+money(Math.abs(diff))+' desde el '+fdate(p[0].d);
@@ -503,7 +508,7 @@ button.btn:disabled{opacity:.6;cursor:wait}
       (g.flex? '<label for="ghrs">Horas por día que podés trabajar<input id="ghrs" type="number" min="0.5" max="16" step="0.5" value="'+esc(g.hrs)+'"></label>' :
       '<label for="gdue">'+(g.id==='new'?'Vence (primera cuota)':'Vence')+'<input id="gdue" type="date" value="'+(g.due||'')+'"></label>')+
       (g.id==='new'?'<label for="gcuotas">Cuotas mensuales<input id="gcuotas" type="number" min="1" max="36" step="1" value="1"></label>':'')+'</div>'+
-      '<div class="row"><label for="glink">Link de Venex (opcional)<input id="glink" type="url" inputmode="url" value="'+esc(g.link||'')+'" placeholder="https://www.venex.com.ar/..."></label></div>'+
+      '<div class="row"><label for="glink">Link de Venex o Mercado Libre (opcional)<input id="glink" type="url" inputmode="url" value="'+esc(g.link||'')+'" placeholder="https://..."></label></div>'+
       (g.flex?'<label class="chk"><input id="gflex" type="checkbox" checked> Fecha automática (se mueve sola si cambian tus otras metas)</label>':'')+
       (g.id==='new'?'<p class="note">Si es algo que pagás todos los meses, poné cuántas cuotas son y se crea una meta por mes con el mismo monto.</p>':'')+
       '<p class="note" id="gerr"></p><div class="row"><button class="btn" id="savegoal" data-id="'+g.id+'">Guardar meta</button><button class="btn ghost" id="cancelgoal">Cancelar</button></div></div>';
@@ -543,11 +548,11 @@ button.btn:disabled{opacity:.6;cursor:wait}
     var pb=document.getElementById('propbox'); if(pb) pb.ontoggle=function(){ propOpen=pb.open; };
     var pl=document.getElementById('plink'); if(pl) pl.onchange=function(){
       prop.link=pl.value; var l=venexLink(pl.value);
-      if(l===null){ propMsg='Ese link no es de Venex. Por ahora el precio solo se trae de venex.com.ar.'; render(); return; }
+      if(l===null){ propMsg='Ese link no es de Venex ni de Mercado Libre. Por ahora el precio solo se trae de esas dos tiendas.'; render(); return; }
       if(!l){ propMsg=''; render(); return; }
-      propMsg='Buscando el precio en Venex… (puede tardar hasta un minuto)'; render();
+      propMsg='Buscando el precio en '+shopOf(l)+'… (puede tardar hasta un minuto)'; render();
       fetchPrice(l).then(function(j){ prop.link=l; if(j.name && !prop.name) prop.name=j.name; if(j.price) prop.amount=String(j.price);
-        propMsg='Precio en Venex: <b class="num">'+money(j.price)+'</b>'+(j.stock===false?' · <b>sin stock</b>':''); propOpen=true; render(); })
+        propMsg='Precio en '+(j.shop||shopOf(l))+': <b class="num">'+money(j.price)+'</b>'+(j.stock===false?' · <b>sin stock</b>':''); propOpen=true; render(); })
       .catch(function(e){ propMsg=esc(e.message||'No pude leer el precio.'); render(); });
     };
     ['pname','pamt','phrs'].forEach(function(id){ var el=document.getElementById(id); if(!el) return;

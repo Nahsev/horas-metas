@@ -96,12 +96,24 @@ app.put('/api/data', auth, wrap(async (req, res) => {
   res.status(409).json({ data: cur.data, saved: cur.saved });
 }));
 
-// Precio de un producto de Venex (solo venex.com.ar, para no usar el servidor como proxy de cualquier cosa)
+// Precio de un producto de Venex o Mercado Libre (solo esas tiendas, para no usar el servidor como proxy de cualquier cosa)
 const priceCache = new Map();
-function venexUrl(u) {
-  try { const x = new URL(String(u || '').trim()); return (x.protocol === 'https:' || x.protocol === 'http:') && /(^|\.)venex\.com\.ar$/i.test(x.hostname) ? 'https://www.venex.com.ar' + x.pathname : null; }
-  catch { return null; }
+const SHOPS = [
+  { re: /(^|\.)venex\.com\.ar$/i, name: 'Venex' },
+  { re: /(^|\.)mercadolibre\.com\.ar$/i, name: 'Mercado Libre' },
+  { re: /^meli\.la$/i, name: 'Mercado Libre' }
+];
+function shopUrl(u) {
+  try {
+    const x = new URL(String(u || '').trim());
+    if (x.protocol !== 'https:' && x.protocol !== 'http:') return null;
+    if (/(^|\.)venex\.com\.ar$/i.test(x.hostname)) return 'https://www.venex.com.ar' + x.pathname;
+    if (/(^|\.)mercadolibre\.com\.ar$/i.test(x.hostname)) return 'https://' + x.hostname.toLowerCase() + x.pathname;
+    if (/^meli\.la$/i.test(x.hostname)) return 'https://meli.la' + x.pathname;
+    return null;
+  } catch { return null; }
 }
+function shopName(u) { try { const h = new URL(u).hostname; const s = SHOPS.find(x => x.re.test(h)); return s ? s.name : null; } catch { return null; } }
 function toNum(t) { const n = Number(String(t).replace(/\s/g, '').replace(/\./g, '').replace(',', '.')); return isFinite(n) && n > 0 ? n : null; }
 function parseVenex(html) {
   const dec = s => s.replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
@@ -125,23 +137,25 @@ function parseVenex(html) {
   if (!price && (m = /\$\s*(\d{1,3}(?:\.\d{3})+)(?!\d)/.exec(text))) price = toNum(m[1]);
   if (!name && (m = /<meta[^>]+property=["']og:title["'][^>]*content=["']([^"']+)/i.exec(html))) name = dec(m[1]);
   if (!name && (m = /<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(html))) name = dec(m[1].replace(/<[^>]+>/g, ' '));
-  const stock = /sin stock|agotado/i.test(text) ? false : (/en stock/i.test(text) ? true : null);
+  const stock = /sin stock|agotado|publicación pausada|publicacion pausada|publicación finalizada/i.test(text) ? false : (/en stock/i.test(text) ? true : null);
   return { name: name ? String(name).slice(0, 120) : null, price, stock };
 }
 app.get('/api/price', wrap(async (req, res) => {
-  const url = venexUrl(req.query.url);
-  if (!url) return res.status(400).json({ error: 'Por ahora solo funciona con links de venex.com.ar.' });
+  const url = shopUrl(req.query.url);
+  if (!url) return res.status(400).json({ error: 'Por ahora solo funciona con links de Venex o Mercado Libre.' });
   const hit = priceCache.get(url);
   if (hit && Date.now() - hit.at < 60 * 60 * 1000) return res.json(hit.data);
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 15000);
   let r;
-  try { r = await fetch(url, { signal: ctl.signal, redirect: 'follow', headers: { 'User-Agent': 'Mozilla/5.0 (compatible; horas-metas/1.0)', 'Accept-Language': 'es-AR' } }); }
-  catch { return res.status(502).json({ error: 'No pude abrir la página de Venex. Probá de nuevo en un rato.' }); }
+  try { r = await fetch(url, { signal: ctl.signal, redirect: 'follow', headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36', 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'es-AR,es;q=0.9' } }); }
+  catch { return res.status(502).json({ error: 'No pude abrir la página de la tienda. Probá de nuevo en un rato.' }); }
   finally { clearTimeout(t); }
-  if (!r.ok) return res.status(502).json({ error: r.status === 404 ? 'Ese producto ya no existe en Venex.' : 'Venex no respondió bien (' + r.status + ').' });
+  const shop = shopName(r.url || url);
+  if (!shop || /meli\.la$/i.test(new URL(r.url || url).hostname)) return res.status(400).json({ error: 'Ese link no lleva a un producto de Venex o Mercado Libre.' });
+  if (!r.ok) return res.status(502).json({ error: r.status === 404 ? 'Ese producto ya no existe en ' + shop + '.' : shop + ' no respondió bien (' + r.status + ').' });
   const html = (await r.text()).slice(0, 3_000_000);
-  const data = Object.assign({ url, at: Date.now() }, parseVenex(html));
-  if (!data.price) return res.status(422).json({ error: 'No encontré el precio en esa página de Venex.' });
+  const data = Object.assign({ url, shop, at: Date.now() }, parseVenex(html));
+  if (!data.price) return res.status(422).json({ error: shop === 'Mercado Libre' ? 'Mercado Libre no me dejó ver el precio de esa publicación.' : 'No encontré el precio en esa página de ' + shop + '.' });
   priceCache.set(url, { at: Date.now(), data });
   if (priceCache.size > 500) priceCache.delete(priceCache.keys().next().value);
   res.json(data);
