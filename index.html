@@ -294,8 +294,8 @@ button.btn:disabled{opacity:.6;cursor:wait}
     h += '<div class="dows">'+[1,2,3,4,5,6,0].map(function(i){return '<div>'+DOW[i]+'</div>';}).join('')+'</div><div class="grid">';
     var tn=parse(TODAY), limit=ymd(new Date(tn.getFullYear(), tn.getMonth()+2, 0)), hidden=0;
     var past=0;
-    // El calendario arranca siempre el 15 de diciembre: esos días no se ocultan aunque pasen
-    var calFrom = S.calFrom || '2026-12-15';
+    // El calendario arranca siempre el 16 de diciembre: esos días no se ocultan aunque pasen
+    var calFrom = S.calFrom || '2026-12-16';
     var shown = c.ds.filter(function(k){ if(k<calFrom && !showPast){ past++; return false; } if(!showAll && k>limit){ hidden++; return false; } return true; });
     if(shown.length){ var lead=(parse(shown[0]).getDay()+6)%7; for(var b=0;b<lead;b++) h+='<div class="blank"></div>'; }
     var dueSet={}; goals().forEach(function(g){ dueSet[g.due]=(dueSet[g.due]?dueSet[g.due]+', ':'')+g.name; });
