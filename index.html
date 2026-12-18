@@ -69,6 +69,8 @@ h1{font-family:var(--display);font-size:1.7rem;margin:0;letter-spacing:-.01em;te
 .day.today{box-shadow:inset 0 0 0 2px var(--accent)}
 .day.sel{outline:2px solid var(--accent);outline-offset:2px}
 .blank{min-height:68px}
+.month{margin:14px 0 2px;font-family:var(--display);font-size:1.05rem;color:var(--ink)}
+.month:first-of-type{margin-top:0}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px}
 .panel h3{margin:0;font-family:var(--display);font-size:1.05rem}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
@@ -291,24 +293,30 @@ button.btn:disabled{opacity:.6;cursor:wait}
 
     // calendario
     h += '<section class="section-h"><h2>Calendario</h2><div class="legend"><span><i class="dot" style="background:var(--ok)"></i>cumplido</span><span><i class="dot" style="background:var(--miss)"></i>quedó corto</span><span><i class="dot" style="background:var(--off);border:1px dashed var(--muted)"></i>libre</span><span><i class="dot" style="background:var(--card);border:1px dashed var(--accent)"></i>aparte</span></div></section>';
-    h += '<div class="dows">'+[1,2,3,4,5,6,0].map(function(i){return '<div>'+DOW[i]+'</div>';}).join('')+'</div><div class="grid">';
+    var dowsH='<div class="dows">'+[1,2,3,4,5,6,0].map(function(i){return '<div>'+DOW[i]+'</div>';}).join('')+'</div>', curMonth='';
     var tn=parse(TODAY), limit=ymd(new Date(tn.getFullYear(), tn.getMonth()+2, 0)), hidden=0;
     var past=0;
     // El calendario arranca siempre el 16 de diciembre: esos días no se ocultan aunque pasen
     var calFrom = S.calFrom || '2026-12-16';
     var shown = c.ds.filter(function(k){ if(k<calFrom && !showPast){ past++; return false; } if(!showAll && k>limit){ hidden++; return false; } return true; });
-    if(shown.length){ var lead=(parse(shown[0]).getDay()+6)%7; for(var b=0;b<lead;b++) h+='<div class="blank"></div>'; }
+    // los días se agrupan por mes: cada mes tiene su título y su propia grilla
     var dueSet={}; goals().forEach(function(g){ dueSet[g.due]=(dueSet[g.due]?dueSet[g.due]+', ':'')+g.name; });
     shown.forEach(function(k){
+      if(k.slice(0,7)!==curMonth){
+        if(curMonth) h+='</div>';
+        curMonth=k.slice(0,7); var d0=parse(k);
+        h+='<h3 class="month">'+cap(['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'][d0.getMonth()])+' '+d0.getFullYear()+'</h3>'+dowsH+'<div class="grid">';
+        for(var b=0;b<(d0.getDay()+6)%7;b++) h+='<div class="blank"></div>';
+      }
       var f=c.info[k], d=parse(k), cls='day '+f.st+(k===TODAY?' today':'')+(k===sel?' sel':'')+(dueSet[k]?' due':'');
       var mk = f.st==='ok'?'✓':(f.st==='miss'?'✕':'');
       var qh = c.nr>0 ? fh(Math.min(f.quota/c.nr, S.maxH>0?S.maxH:Infinity))+' h' : kmoney(f.quota);
       var ex = apart(k), todo = !ex && !(f.n>0) && f.st!=='off' && k>=TODAY && f.quota>1;
       var q = (f.quota>1 && f.n>0) ? 'meta '+qh : (todo ? 'a trabajar' : '');
-      h += '<button class="'+cls+'" data-k="'+k+'" aria-label="'+fdate(k)+(dueSet[k]?', vence '+esc(dueSet[k]):'')+'"'+(dueSet[k]?' title="Vence: '+esc(dueSet[k])+'"':'')+'><span class="d">'+d.getDate()+(d.getDate()===1||k===shown[0]?' '+MES[d.getMonth()]:'')+'</span>'+
+      h += '<button class="'+cls+'" data-k="'+k+'" aria-label="'+fdate(k)+(dueSet[k]?', vence '+esc(dueSet[k]):'')+'"'+(dueSet[k]?' title="Vence: '+esc(dueSet[k])+'"':'')+'><span class="d">'+d.getDate()+''+'</span>'+
         '<span class="mk">'+mk+'</span><span class="h'+(todo?' todo':'')+'">'+(todo? qh : ex? (S.log[k].h>0? fh(S.log[k].h)+' h' : kmoney(gross(k))) : f.n>0?(S.log[k].h>0? fh(S.log[k].h)+' h' : kmoney(f.n)):(f.st==='off'?'libre':'—'))+'</span><span class="q">'+(ex?'aparte':(dueSet[k]&&!todo?'vence '+esc(dueSet[k]):q))+'</span>'+(dueSet[k]&&todo?'<span class="q vence">vence '+esc(dueSet[k])+'</span>':'')+'</button>';
     });
-    h += '</div>';
+    if(curMonth) h += '</div>';
     if(past>0 || showPast) h += '<div><button class="btn ghost" id="pastdays">'+(showPast?'Ocultar los días anteriores':'Ver los días anteriores')+'</button></div>';
     if(hidden>0 || showAll) h += '<div><button class="btn ghost" id="moremonths">'+(showAll?'Ver menos meses':'Ver los meses siguientes ('+Math.round(hidden/30)+' más)')+'</button></div>';
 
