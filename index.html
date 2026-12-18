@@ -253,7 +253,7 @@ button.btn:disabled{opacity:.6;cursor:wait}
 
     // metas
     h += '<section class="section-h"><h2>Metas</h2><span class="note">Lo que juntás se usa primero para la que vence antes.</span></section>';
-    h += '<div class="goal have"><div class="row"><label for="havein">Plata que tengo ahora ($)<input id="havein" type="number" min="0" step="100" inputmode="decimal" value="'+Math.round(Math.max(0,c.done))+'"></label><button class="btn ghost" id="savehave">Corregir</button></div>'+
+    h += '<div class="goal have"><div class="row"><label for="havein">Plata que tengo ahora ($)<input id="havein" type="text" class="money" min="0" step="100" inputmode="decimal" value="'+Math.round(Math.max(0,c.done))+'"></label><button class="btn ghost" id="savehave">Corregir</button></div>'+
       '<p class="note">Se suma solo lo que vas cargando en el calendario (ya sin el '+S.pct+'%) y se resta lo que marcás como pagado. Si no coincide con lo que tenés de verdad, poné el número real y tocá Corregir.</p>'+
       (apartSum()>0?'<p class="note">Anotado aparte (no se suma): <b class="num">'+money(apartSum())+'</b> brutos.</p>':'')+'</div><div class="goals">';
     var shownGoals=goals().filter(function(g){return g.star;}).concat(goals().filter(function(g){return !g.star;}));
@@ -285,7 +285,7 @@ button.btn:disabled{opacity:.6;cursor:wait}
     h += '<div class="row"><label for="plink">Link de Venex o Mercado Libre (opcional)<input id="plink" type="url" inputmode="url" value="'+esc(prop.link||'')+'" placeholder="Pegá el link y completo nombre y precio"></label></div>';
     if(propMsg) h += '<p class="note" id="propmsg">'+propMsg+'</p>';
     h += '<div class="row"><label for="pname">Qué es<input id="pname" type="text" maxlength="40" value="'+esc(prop.name)+'" placeholder="Ej: Bafle nuevo"></label>'+
-      '<label for="pamt">Cuánto sale ($)<input id="pamt" type="number" min="0" step="100" inputmode="decimal" value="'+esc(prop.amount)+'"></label></div>';
+      '<label for="pamt">Cuánto sale ($)<input id="pamt" type="text" class="money" min="0" step="100" inputmode="decimal" value="'+esc(prop.amount)+'"></label></div>';
     h += '<div class="row"><label for="phrs">Horas por día que podés trabajar<input id="phrs" type="number" min="0.5" max="16" step="0.5" inputmode="decimal" value="'+esc(prop.hrs||defaultHrs(c))+'"></label></div>';
     h += '<div id="propout">'+propResult(c)+'</div></details>';
 
@@ -316,7 +316,7 @@ button.btn:disabled{opacity:.6;cursor:wait}
       var fi = c.info[sel]||{quota:0}, e = S.log[sel]||{}, nr0 = netRate();
       h += '<section class="panel"><h3>'+cap(fdate(sel,true))+'</h3>';
       h += '<p class="note">Meta para ese día: <b class="num">'+(nr0>0? hm(fi.quota/nr0) : '—')+'</b> de trabajo, o sea ganar <b class="num">'+money(fi.quota/keep())+'</b> ('+money(fi.quota)+' después del '+S.pct+'%).</p>';
-      h += '<div class="row"><label for="gin">Cuánto ganaste ($, bruto)<input id="gin" type="number" min="0" step="100" inputmode="decimal" value="'+(e.g||'')+'" placeholder="0"></label>'+
+      h += '<div class="row"><label for="gin">Cuánto ganaste ($, bruto)<input id="gin" type="text" class="money" min="0" step="100" inputmode="decimal" value="'+(e.g||'')+'" placeholder="0"></label>'+
            '<label for="hin">Horas trabajadas (opcional)<input id="hin" type="number" min="0" max="24" step="0.25" inputmode="decimal" value="'+(e.h||'')+'" placeholder="0"></label></div>';
       h += '<p class="note" id="netprev">'+prev(e.g)+'</p>';
       h += '<label class="chk"><input id="apartin" type="checkbox"'+(e.x?' checked':'')+'> Anotarlo aparte (no sumarlo a la plata que tengo)</label>';
@@ -329,7 +329,7 @@ button.btn:disabled{opacity:.6;cursor:wait}
 
     h += accountPanel();
     h += '<details class="panel" id="cfgbox"'+((cfgOpen||!S.goals.length)?' open':'')+'><summary>Configuración</summary>';
-    h += '<div class="row"><label for="rate">Ganás por hora aprox. ($, bruto)<input id="rate" type="number" min="0" step="50" value="'+S.rate+'"></label><label for="pctin">Descuento sobre lo que ganás (%)<input id="pctin" type="number" min="0" max="100" step="1" value="'+S.pct+'"></label></div>';
+    h += '<div class="row"><label for="rate">Ganás por hora aprox. ($, bruto)<input id="rate" type="text" class="money" min="0" step="50" value="'+S.rate+'"></label><label for="pctin">Descuento sobre lo que ganás (%)<input id="pctin" type="number" min="0" max="100" step="1" value="'+S.pct+'"></label></div>';
     h += '<p class="note">El valor por hora se usa para estimar las horas hasta que cargues días con horas; después se usa tu promedio real.</p>';
     h += '<div class="row"><label for="st">Empiezo a contar<input id="st" type="date" value="'+S.start+'"></label><label for="maxh">Máximo de horas por día<input id="maxh" type="number" min="0" max="24" step="0.5" inputmode="decimal" value="'+(S.maxH||'')+'" placeholder="Sin límite"></label></div>';
     h += '<div><div class="note" style="margin-bottom:6px">Días que trabajás</div><div class="wd">'+[1,2,3,4,5,6,0].map(function(i){return '<label><input type="checkbox" id="wd'+i+'" data-wd="'+i+'"'+(S.workdays.indexOf(i)>=0?' checked':'')+'>'+DOW[i]+'</label>';}).join('')+'</div></div>';
@@ -341,7 +341,7 @@ button.btn:disabled{opacity:.6;cursor:wait}
   }
   function defaultSimDue(){ var d=add(parse(TODAY),30); return ymd(d); }
   function simGoals(){
-    var amt=+sim.amount||0, n=Math.max(1,Math.min(36,Math.round(+sim.cuotas||1))), due=sim.due||defaultSimDue(), out=[];
+    var amt=pm(sim.amount), n=Math.max(1,Math.min(36,Math.round(+sim.cuotas||1))), due=sim.due||defaultSimDue(), out=[];
     if(!(amt>0)) return out;
     for(var i=0;i<n;i++) out.push({id:'sim_'+i,name:(sim.name||'Lo nuevo')+(n>1?' ('+(i+1)+'/'+n+')':''),amount:amt,due:addMonths(due,i)});
     return out;
@@ -407,7 +407,7 @@ button.btn:disabled{opacity:.6;cursor:wait}
     return {due: found>=0? dates[found] : null, lateAt:lateAt, lateName:lateName, lim:lim, amt:amt};
   }
   function propose(c){
-    var amt=+String(prop.amount).replace(',','.')||0, lim=+String(prop.hrs||defaultHrs(c)).replace(',','.')||0;
+    var amt=pm(prop.amount), lim=+String(prop.hrs||defaultHrs(c)).replace(',','.')||0;
     if(!(amt>0) || !(lim>0) || !(c.nr>0)) return null;
     var r=simulate(lim,amt,c); r.alts=[lim+1,lim+2,lim+3].filter(function(x){return x<=16;}).map(function(x){ return {h:x, due:simulate(x,amt,c).due}; });
     return r;
@@ -455,7 +455,7 @@ button.btn:disabled{opacity:.6;cursor:wait}
   var partEdit = null;
   function partRow(g){
     if(partEdit===g.id){
-      return '<div class="partbox"><div class="row"><label for="partamt">¿Cuánto pagaste? ($)<input id="partamt" type="number" min="0" step="100" inputmode="decimal" placeholder="0"></label>'+
+      return '<div class="partbox"><div class="row"><label for="partamt">¿Cuánto pagaste? ($)<input id="partamt" type="text" class="money" min="0" step="100" inputmode="decimal" placeholder="0"></label>'+
         '<button class="btn" data-savepart="'+g.id+'">Guardar pago</button><button class="btn ghost" id="cancelpart">Cancelar</button></div>'+
         '<p class="note">Se resta de esta meta y de la plata que tenés.</p></div>';
     }
@@ -504,7 +504,7 @@ button.btn:disabled{opacity:.6;cursor:wait}
   }
   function goalForm(g){
     return '<div class="goal editing"><div class="row"><label for="gname">Nombre<input id="gname" type="text" maxlength="40" value="'+esc(g.name)+'" placeholder="Ej: Alquiler"></label>'+
-      '<label for="gamt">Monto ($)<input id="gamt" type="number" min="0" step="100" value="'+(g.amount||'')+'"></label>'+
+      '<label for="gamt">Monto ($)<input id="gamt" type="text" class="money" min="0" step="100" value="'+(g.amount||'')+'"></label>'+
       (g.flex? '<label for="ghrs">Horas por día que podés trabajar<input id="ghrs" type="number" min="0.5" max="16" step="0.5" value="'+esc(g.hrs)+'"></label>' :
       '<label for="gdue">'+(g.id==='new'?'Vence (primera cuota)':'Vence')+'<input id="gdue" type="date" value="'+(g.due||'')+'"></label>')+
       (g.id==='new'?'<label for="gcuotas">Cuotas mensuales<input id="gcuotas" type="number" min="1" max="36" step="1" value="1"></label>':'')+'</div>'+
@@ -518,7 +518,21 @@ button.btn:disabled{opacity:.6;cursor:wait}
   function cap(s){ return s.charAt(0).toUpperCase()+s.slice(1); }
   function fdate(k,long){ var d=parse(k); return (long? ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'][d.getDay()]+' ':'')+d.getDate()+' de '+['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'][d.getMonth()]; }
   function saveNote(){ return storageOk ? (A?'Se guarda en este dispositivo y en tu cuenta.':'Todo queda guardado en este dispositivo. Para verlo en otro, entrá con una cuenta.') : 'Este navegador no deja guardar datos (¿modo incógnito?). Lo que cargues se pierde al cerrar.'; }
-  function num(id){ return parseFloat(String(document.getElementById(id).value).replace(',','.'))||0; }
+  // Montos con punto de miles: "50.000" = cincuenta mil
+  function pm(v){ return parseFloat(String(v==null?'':v).replace(/\./g,'').replace(',','.'))||0; }
+  function fmtMoneyIn(v){ var d=String(v).replace(/\D/g,''); return d? Number(d).toLocaleString('es-AR') : ''; }
+  function num(id){ var el=document.getElementById(id); return el.classList.contains('money')? pm(el.value) : (parseFloat(String(el.value).replace(',','.'))||0); }
+  function bindMoney(){
+    app.querySelectorAll('input.money').forEach(function(el){
+      if(el.value!==''){ var v0=el.value; el.value=fmtMoneyIn(/^\d{1,3}(\.\d{3})+$/.test(v0)? pm(v0) : (Math.round(parseFloat(v0)||0)||'')); }
+      el.addEventListener('input',function(){
+        var pos=el.selectionStart||el.value.length, before=el.value.slice(0,pos).replace(/\D/g,'').length;
+        el.value=fmtMoneyIn(el.value);
+        var i=0, n=0; while(i<el.value.length && n<before){ if(/\d/.test(el.value[i])) n++; i++; }
+        try{ el.setSelectionRange(i,i); }catch(e){}
+      });
+    });
+  }
   function on(id,fn){ var el=document.getElementById(id); if(el) el.onclick=fn; }
 
   var cfgOpen = false, bkMsg = '', confirmReset = false, confirmDel = null, simOpen = false, propOpen = false;
@@ -529,6 +543,7 @@ button.btn:disabled{opacity:.6;cursor:wait}
     on('simclear',function(){ sim={name:'',amount:'',cuotas:1,due:''}; render(); });
   }
   function bind(){
+    bindMoney();
     app.querySelectorAll('.day').forEach(function(b){ b.onclick=function(){ sel = b.getAttribute('data-k'); render(); var i=document.getElementById('gin'); if(i) i.focus(); }; });
     app.querySelectorAll('[data-edit]').forEach(function(b){ b.onclick=function(){ editing=b.getAttribute('data-edit'); confirmDel=null; render(); }; });
     app.querySelectorAll('[data-del]').forEach(function(b){ b.onclick=function(){ var id=b.getAttribute('data-del');
