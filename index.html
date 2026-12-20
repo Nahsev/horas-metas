@@ -109,6 +109,17 @@ details summary{cursor:pointer;font-family:var(--display);font-weight:600;font-s
 .gbar{height:6px;border-radius:4px;background:var(--off);overflow:hidden}
 .gbar i{display:block;height:100%;background:var(--accent)}
 .goal.ok .gbar i{background:var(--ok)}
+.goal[style*="--gc"]{border-left:6px solid var(--gc)}
+.goal[style*="--gc"] .gbar i{background:var(--gc)}
+.goal.ok[style*="--gc"] .gbar i{background:var(--ok)}
+.gdot{width:10px;height:10px;border-radius:50%;display:inline-block;background:var(--gc);margin-right:6px;vertical-align:0;flex:none}
+.day.due[style*="--gc"]{border-color:var(--gc)}
+.day .gdots{position:absolute;bottom:5px;right:6px;display:flex;gap:2px}
+.day .gdots .gdot{width:8px;height:8px;margin:0}
+.swatches{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.swatch{appearance:none;width:28px;height:28px;border-radius:50%;border:2px solid var(--card);box-shadow:0 0 0 1px var(--line);background:var(--gc);cursor:pointer;padding:0}
+.swatch[aria-pressed="true"]{box-shadow:0 0 0 2px var(--ink)}
+.swatch:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .gact{display:flex;gap:12px}
 button.link{font:inherit;font-size:.8rem;background:none;border:0;padding:0;color:var(--accent);cursor:pointer;text-decoration:underline}
 input[type=text],input[type=url]{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%;min-width:0}
@@ -264,7 +275,28 @@ button.btn:disabled{opacity:.6;cursor:wait}
         S.goals.push(g); });
     } finally { S.goals=all; }
   }
+  // Colores de las metas: cada meta nueva (o grupo de cuotas) recibe uno distinto
+  var COLORS=['#3b6fe0','#e8772e','#9b5de5','#14a39f','#d6409f','#7f9d1c','#2b9fd9','#a0673c'];
+  var CNAMES=['Azul','Naranja','Violeta','Turquesa','Rosa','Verde oliva','Celeste','Marrón'];
+  function batchOf(g){ return String(g.id).replace(/_\d+$/,''); }
+  function gcol(g){ return COLORS[((+g.color||0)%COLORS.length+COLORS.length)%COLORS.length]; }
+  function gstyle(g){ return g.color!=null? ' style="--gc:'+gcol(g)+'"' : ''; }
+  function nextColor(){ // el color menos usado entre las metas que no están pagadas
+    var used=COLORS.map(function(){return 0;}), seen={};
+    S.goals.forEach(function(g){ if(g.paid || g.color==null) return; var b=batchOf(g); if(seen[b]) return; seen[b]=1; used[g.color%COLORS.length]++; });
+    var best=0; for(var i=1;i<COLORS.length;i++) if(used[i]<used[best]) best=i; return best;
+  }
+  function ensureColors(){
+    var byBatch={};
+    S.goals.forEach(function(g){ if(g.color!=null) byBatch[batchOf(g)]=g.color; });
+    S.goals.forEach(function(g){ var b=batchOf(g); if(g.color==null){ if(byBatch[b]==null) byBatch[b]=nextColor(); g.color=byBatch[b]; } });
+  }
+  function swatches(sel){
+    return '<div class="swatches" role="group" aria-label="Color">'+COLORS.map(function(c,i){ return '<button type="button" class="swatch" data-swatch="'+i+'" style="--gc:'+c+'" aria-pressed="'+(i===sel?'true':'false')+'" title="'+CNAMES[i]+'" aria-label="'+CNAMES[i]+'"></button>'; }).join('')+'</div>';
+  }
+  var formColor=null;
   function render(){
+    ensureColors();
     resolveFlex();
     var c = calc(), mp = maxPlan(c), pct = c.total? Math.min(100, c.done/c.total*100):0, h = '';
     h += '<header><h1>Horas para mis metas</h1><p class="sub">'+(goals().length? goals().length+' meta'+(goals().length===1?'':'s')+' pendiente'+(goals().length===1?'':'s')+' · '+money(c.total)+' en total':(S.goals.length?(S.goals.some(function(g){return g.off&&!g.paid;})?'No tenés metas activas':'Todas tus metas están pagadas'):'Todavía no cargaste metas'))+' · te quedás con el '+(100-S.pct)+'% de lo que ganás</p></header>';
@@ -301,7 +333,7 @@ button.btn:disabled{opacity:.6;cursor:wait}
       var got=c.al[g.id]||0, left=Math.max(0,(+g.amount||0)-got), p=g.amount? Math.min(100,got/g.amount*100):0;
       var st = (left<=1 ? 'ok' : (g.due<TODAY ? 'miss' : ''))+(g.star?' star':'');
       if(editing===g.id){ h += goalForm(g); return; }
-      h += '<div class="goal '+st+'"'+(g.due&&!g.noDate?' data-goal-due="'+esc(g.due)+'" title="Tocá para ver el día en el calendario"':'')+'><div class="gtop"><div class="gname"><button class="starbtn" data-star="'+g.id+'" aria-pressed="'+(g.star?'true':'false')+'" title="'+(g.star?'Quitar de destacadas':'Destacar')+'">'+(g.star?'★':'☆')+'</button>'+esc(g.name)+moveBtns(g)+'<button class="offbtn" data-off="'+g.id+'" title="La saca de las cuentas sin borrarla">Desactivar</button></div><div class="gamt num">'+money(g.amount)+'</div></div>'+
+      h += '<div class="goal '+st+'"'+gstyle(g)+(g.due&&!g.noDate?' data-goal-due="'+esc(g.due)+'" title="Tocá para ver el día en el calendario"':'')+'><div class="gtop"><div class="gname"><button class="starbtn" data-star="'+g.id+'" aria-pressed="'+(g.star?'true':'false')+'" title="'+(g.star?'Quitar de destacadas':'Destacar')+'">'+(g.star?'★':'☆')+'</button>'+esc(g.name)+moveBtns(g)+'<button class="offbtn" data-off="'+g.id+'" title="La saca de las cuentas sin borrarla">Desactivar</button></div><div class="gamt num">'+money(g.amount)+'</div></div>'+
         '<div class="gbar"><i style="width:'+p.toFixed(1)+'%"></i></div>'+partRow(g)+venexRow(g)+
         '<div class="gtop note"><span>'+(left<=1?'✓ Cubierta':(g.flex? (g.noDate?'Con '+hm(+g.hrs)+' por día no llegás en 5 años':goDay(g.due,'Fecha automática: '+fdate(g.due))+' · trabajando '+hm(+g.hrs)+' por día · faltan '+money(left)) : (g.due<TODAY?goDay(g.due,'Venció el '+fdate(g.due))+' · faltaron '+money(left):goDay(g.due,'Vence el '+fdate(g.due))+' · faltan '+money(left))))+'</span>'+
         '<span class="gact"><button class="link" data-part="'+g.id+'">Pagué una parte</button><button class="link" data-pay="'+g.id+'">Marcar pagada</button><button class="link" data-edit="'+g.id+'">Editar</button><button class="link" data-del="'+g.id+'">'+(confirmDel===g.id?'¿Borrar? Tocá de nuevo':'Borrar')+'</button></span></div></div>';
@@ -317,7 +349,7 @@ button.btn:disabled{opacity:.6;cursor:wait}
     if(offList.length){
       h += '<details class="paidbox offbox"><summary>Desactivadas ('+offList.length+') · '+money(offList.reduce(function(a,g){return a+(+g.amount||0);},0))+'</summary><div class="goals">';
       offList.forEach(function(g){
-        h += '<div class="goal off"><div class="gtop"><div class="gname">'+esc(g.name)+'</div><div class="gamt num">'+money(g.amount)+'</div></div>'+
+        h += '<div class="goal off"><div class="gtop"><div class="gname"><span class="gdot"'+gstyle(g)+'></span>'+esc(g.name)+'</div><div class="gamt num">'+money(g.amount)+'</div></div>'+
           '<div class="gtop note"><span>'+(g.flex?'Fecha automática':'Vence el '+fdate(g.due))+'</span><span class="gact"><button class="link" data-on="'+g.id+'">Activar</button><button class="link" data-del="'+g.id+'">'+(confirmDel===g.id?'¿Borrar? Tocá de nuevo':'Borrar')+'</button></span></div></div>';
       });
       h += '</div><p class="note">Las metas desactivadas no cuentan para las horas ni para el calendario. Activala y vuelve a su lugar.</p></details>';
@@ -326,7 +358,7 @@ button.btn:disabled{opacity:.6;cursor:wait}
     if(paidList.length){
       h += '<details class="paidbox"><summary>Pagadas ('+paidList.length+') · '+money(c.paid)+'</summary><div class="goals">';
       paidList.forEach(function(g){
-        h += '<div class="goal paid"><div class="gtop"><div class="gname">✓ '+esc(g.name)+'</div><div class="gamt num">'+money(g.amount)+'</div></div>'+
+        h += '<div class="goal paid"><div class="gtop"><div class="gname"><span class="gdot"'+gstyle(g)+'></span>✓ '+esc(g.name)+'</div><div class="gamt num">'+money(g.amount)+'</div></div>'+
           '<div class="gtop note"><span>Pagada'+(g.paidOn?' el '+fdate(g.paidOn):'')+'</span><span class="gact"><button class="link" data-unpay="'+g.id+'">Desmarcar</button><button class="link" data-del="'+g.id+'">'+(confirmDel===g.id?'¿Borrar? Tocá de nuevo':'Borrar')+'</button></span></div></div>';
       });
       h += '</div><p class="note">Al marcarla como pagada, se restó de la plata que tenías en ese momento. Si la desmarcás, vuelve.</p></details>';
@@ -352,7 +384,7 @@ button.btn:disabled{opacity:.6;cursor:wait}
     var calFrom = S.calFrom || '2026-12-16';
     var shown = c.ds.filter(function(k){ if(k<calFrom && !showPast){ past++; return false; } if(!showAll && k>limit){ hidden++; return false; } return true; });
     // los días se agrupan por mes: cada mes tiene su título y su propia grilla
-    var dueSet={}; goals().forEach(function(g){ dueSet[g.due]=(dueSet[g.due]?dueSet[g.due]+', ':'')+g.name; });
+    var dueSet={}, dueCol={}; goals().forEach(function(g){ dueSet[g.due]=(dueSet[g.due]?dueSet[g.due]+', ':'')+g.name; (dueCol[g.due]=dueCol[g.due]||[]).push(gcol(g)); });
     shown.forEach(function(k){
       if(k.slice(0,7)!==curMonth){
         if(curMonth) h+='</div>';
@@ -365,8 +397,8 @@ button.btn:disabled{opacity:.6;cursor:wait}
       var qh = c.nr>0 ? fh(Math.min(f.quota/c.nr, S.maxH>0?S.maxH:Infinity))+' h' : kmoney(f.quota);
       var ex = apart(k), todo = !ex && !(f.n>0) && f.st!=='off' && k>=TODAY && f.quota>1;
       var q = (f.quota>1 && f.n>0) ? 'meta '+qh : (todo ? 'a trabajar' : '');
-      h += '<button class="'+cls+'" data-k="'+k+'" aria-label="'+fdate(k)+(dueSet[k]?', vence '+esc(dueSet[k]):'')+'"'+(dueSet[k]?' title="Vence: '+esc(dueSet[k])+'"':'')+'><span class="d">'+d.getDate()+''+'</span>'+
-        '<span class="mk">'+mk+'</span><span class="h'+(todo?' todo':'')+'">'+(todo? qh : ex? (S.log[k].h>0? fh(S.log[k].h)+' h' : kmoney(gross(k))) : f.n>0?(S.log[k].h>0? fh(S.log[k].h)+' h' : kmoney(f.n)):(f.st==='off'?'libre':'—'))+'</span><span class="q">'+(ex?'aparte':(dueSet[k]&&!todo?'vence '+esc(dueSet[k]):q))+'</span>'+(dueSet[k]&&todo?'<span class="q vence">vence '+esc(dueSet[k])+'</span>':'')+'</button>';
+      h += '<button class="'+cls+'"'+(dueCol[k]?' style="--gc:'+dueCol[k][0]+'"':'')+' data-k="'+k+'" aria-label="'+fdate(k)+(dueSet[k]?', vence '+esc(dueSet[k]):'')+'"'+(dueSet[k]?' title="Vence: '+esc(dueSet[k])+'"':'')+'><span class="d">'+d.getDate()+''+'</span>'+
+        '<span class="mk">'+mk+'</span><span class="h'+(todo?' todo':'')+'">'+(todo? qh : ex? (S.log[k].h>0? fh(S.log[k].h)+' h' : kmoney(gross(k))) : f.n>0?(S.log[k].h>0? fh(S.log[k].h)+' h' : kmoney(f.n)):(f.st==='off'?'libre':'—'))+'</span><span class="q">'+(ex?'aparte':(dueSet[k]&&!todo?'vence '+esc(dueSet[k]):q))+'</span>'+(dueSet[k]&&todo?'<span class="q vence">vence '+esc(dueSet[k])+'</span>':'')+(dueCol[k]?'<span class="gdots">'+dueCol[k].slice(0,4).map(function(c){return '<i class="gdot" style="--gc:'+c+'"></i>';}).join('')+'</span>':'')+'</button>';
     });
     if(curMonth) h += '</div>';
     if(past>0 || showPast) h += '<div><button class="btn ghost" id="pastdays">'+(showPast?'Ocultar los días anteriores':'Ver los días anteriores')+'</button></div>';
@@ -611,6 +643,7 @@ button.btn:disabled{opacity:.6;cursor:wait}
       (g.flex? '<label for="ghrs">Horas por día que podés trabajar<input id="ghrs" type="number" min="0.5" max="16" step="0.5" value="'+esc(g.hrs)+'"></label>' :
       '<label for="gdue">'+(g.id==='new'?'Vence (primera cuota)':'Vence')+'<input id="gdue" type="date" value="'+(g.due||'')+'"></label>')+
       (g.id==='new'?'<label for="gcuotas">Cuotas mensuales<input id="gcuotas" type="number" min="1" max="36" step="1" value="1"></label>':'')+'</div>'+
+      '<div class="row"><div class="note" style="display:flex;flex-direction:column;gap:6px">Color'+swatches(formColor)+'</div></div>'+
       '<div class="row"><label for="glink">Link de Venex o Mercado Libre (opcional)<input id="glink" type="url" inputmode="url" value="'+esc(g.link||'')+'" placeholder="https://..."></label></div>'+
       (g.flex?'<label class="chk"><input id="gflex" type="checkbox" checked> Fecha automática (se mueve sola si cambian tus otras metas)</label>':'')+
       (g.id==='new'?'<p class="note">Si es algo que pagás todos los meses, poné cuántas cuotas son y se crea una meta por mes con el mismo monto.</p>':'')+
@@ -651,7 +684,7 @@ button.btn:disabled{opacity:.6;cursor:wait}
     app.querySelectorAll('.day').forEach(function(b){ b.onclick=function(){ sel = b.getAttribute('data-k'); render(); var i=document.getElementById('gin'); if(i) i.focus(); }; });
     app.querySelectorAll('[data-goal-due]').forEach(function(card){ card.onclick=function(ev){ if(ev.target.closest('button,a,input,label,select,textarea,summary')) return; if(String(window.getSelection&&getSelection())) return; gotoDay(card.getAttribute('data-goal-due')); }; });
     app.querySelectorAll('[data-goto]').forEach(function(b){ b.onclick=function(){ gotoDay(b.getAttribute('data-goto')); }; });
-    app.querySelectorAll('[data-edit]').forEach(function(b){ b.onclick=function(){ editing=b.getAttribute('data-edit'); confirmDel=null; render(); }; });
+    app.querySelectorAll('[data-edit]').forEach(function(b){ b.onclick=function(){ editing=b.getAttribute('data-edit'); confirmDel=null; S.goals.forEach(function(g){ if(g.id===editing) formColor=g.color; }); render(); }; });
     app.querySelectorAll('[data-del]').forEach(function(b){ b.onclick=function(){ var id=b.getAttribute('data-del');
       if(confirmDel!==id){ confirmDel=id; render(); return; }
       confirmDel=null; S.goals=S.goals.filter(function(g){return g.id!==id;}); save(); }; });
@@ -692,8 +725,12 @@ button.btn:disabled{opacity:.6;cursor:wait}
     app.querySelectorAll('[data-btcrefresh]').forEach(function(b){ b.onclick=function(e){ e.stopPropagation(); refreshBtc(true); }; });
     on('pastdays',function(){ showPast=!showPast; render(); });
     on('moremonths',function(){ showAll=!showAll; render(); });
-    on('addgoal',function(){ editing='new'; render(); var n=document.getElementById('gname'); if(n) n.focus(); });
+    on('addgoal',function(){ editing='new'; formColor=nextColor(); render(); var n=document.getElementById('gname'); if(n) n.focus(); });
     on('cancelgoal',function(){ editing=null; render(); });
+    app.querySelectorAll('[data-swatch]').forEach(function(b){ b.onclick=function(e){ e.stopPropagation(); formColor=+b.getAttribute('data-swatch');
+      app.querySelectorAll('[data-swatch]').forEach(function(x){ x.setAttribute('aria-pressed', x===b?'true':'false'); }); }; });
+    // el color se aplica a la meta y a sus otras cuotas
+    var paintBatch=function(id){ if(formColor==null) return; var b=null; S.goals.forEach(function(g){ if(g.id===id) b=batchOf(g); }); if(b!=null) S.goals.forEach(function(g){ if(batchOf(g)===b) g.color=formColor; }); };
     on('savegoal',function(){
       var name=document.getElementById('gname').value.trim(), amt=num('gamt'), err=document.getElementById('gerr');
       var setBtc=function(g){ delete g.btc; return g; };
@@ -701,9 +738,9 @@ button.btn:disabled{opacity:.6;cursor:wait}
       if(fx && fx.checked){
         var hh=num('ghrs'); if(!name){ err.textContent='Ponele un nombre a la meta.'; return; } if(!(amt>0)){ err.textContent='Poné cuánta plata necesitás.'; return; }
         if(!(hh>0)){ err.textContent='Poné cuántas horas por día podés trabajar.'; return; }
-        S.goals.forEach(function(g){ if(g.id===editing){ g.name=name; g.amount=amt; g.hrs=hh; withLink(g, val('glink')); setBtc(g); } }); editing=null; save(); return;
+        S.goals.forEach(function(g){ if(g.id===editing){ g.name=name; g.amount=amt; g.hrs=hh; withLink(g, val('glink')); setBtc(g); } }); paintBatch(editing); editing=null; save(); return;
       }
-      if(fx && !fx.checked){ S.goals.forEach(function(g){ if(g.id===editing){ delete g.flex; delete g.hrs; delete g.flexAt; delete g.noDate; } }); save(); return; }
+      if(fx && !fx.checked){ paintBatch(editing); S.goals.forEach(function(g){ if(g.id===editing){ delete g.flex; delete g.hrs; delete g.flexAt; delete g.noDate; } }); save(); return; }
       var due=document.getElementById('gdue').value;
       if(!name){ err.textContent='Ponele un nombre a la meta.'; return; }
       if(!(amt>0)){ err.textContent='Poné cuánta plata necesitás.'; return; }
@@ -711,9 +748,9 @@ button.btn:disabled{opacity:.6;cursor:wait}
       if(due < S.start){ err.textContent='El vencimiento tiene que ser después del '+fdate(S.start)+' (el día en que empezás a contar).'; return; }
       if(editing==='new'){
         var n=Math.max(1,Math.min(36,Math.round(num('gcuotas')||1))), base=Date.now().toString(36);
-        for(var i=0;i<n;i++) S.goals.push(setBtc(withLink({id:'g'+base+'_'+i,name:n>1? name+' ('+(i+1)+'/'+n+')' : name,amount:amt,due:addMonths(due,i)}, val('glink'))));
+        for(var i=0;i<n;i++) S.goals.push(setBtc(withLink({id:'g'+base+'_'+i,name:n>1? name+' ('+(i+1)+'/'+n+')' : name,amount:amt,due:addMonths(due,i),color:formColor==null?nextColor():formColor}, val('glink'))));
       }
-      else S.goals.forEach(function(g){ if(g.id===editing){ g.name=name; g.amount=amt; g.due=due; withLink(g, val('glink')); setBtc(g); } });
+      else { S.goals.forEach(function(g){ if(g.id===editing){ g.name=name; g.amount=amt; g.due=due; withLink(g, val('glink')); setBtc(g); } }); paintBatch(editing); }
       editing=null; save();
     });
     var gi=document.getElementById('gin'); if(gi) gi.oninput=function(){ document.getElementById('netprev').innerHTML=prev(num('gin')); };
