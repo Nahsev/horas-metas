@@ -117,7 +117,7 @@ button.link.godue{color:inherit;font-size:inherit;text-decoration:underline dott
 @keyframes flash{0%{box-shadow:0 0 0 0 var(--accent)}30%{box-shadow:0 0 0 6px var(--accent)}100%{box-shadow:0 0 0 0 transparent}}
 .day .h.todo{color:var(--accent);font-size:1.05rem}
 .goal.paid{opacity:.75}
-.venexnote{margin:0}
+.venexnote,.btcnote{margin:0}
 .venexnote a{color:var(--accent);font-weight:600}
 .partbox{display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:10px;background:var(--bg)}
 .partnote{margin:0}
@@ -297,7 +297,7 @@ button.btn:disabled{opacity:.6;cursor:wait}
       var st = (left<=1 ? 'ok' : (g.due<TODAY ? 'miss' : ''))+(g.star?' star':'');
       if(editing===g.id){ h += goalForm(g); return; }
       h += '<div class="goal '+st+'"'+(g.due&&!g.noDate?' data-goal-due="'+esc(g.due)+'" title="Tocá para ver el día en el calendario"':'')+'><div class="gtop"><div class="gname"><button class="starbtn" data-star="'+g.id+'" aria-pressed="'+(g.star?'true':'false')+'" title="'+(g.star?'Quitar de destacadas':'Destacar')+'">'+(g.star?'★':'☆')+'</button>'+esc(g.name)+moveBtns(g)+'</div><div class="gamt num">'+money(g.amount)+'</div></div>'+
-        '<div class="gbar"><i style="width:'+p.toFixed(1)+'%"></i></div>'+partRow(g)+venexRow(g)+
+        '<div class="gbar"><i style="width:'+p.toFixed(1)+'%"></i></div>'+partRow(g)+btcRow(g)+venexRow(g)+
         '<div class="gtop note"><span>'+(left<=1?'✓ Cubierta':(g.flex? (g.noDate?'Con '+hm(+g.hrs)+' por día no llegás en 5 años':goDay(g.due,'Fecha automática: '+fdate(g.due))+' · trabajando '+hm(+g.hrs)+' por día · faltan '+money(left)) : (g.due<TODAY?goDay(g.due,'Venció el '+fdate(g.due))+' · faltaron '+money(left):goDay(g.due,'Vence el '+fdate(g.due))+' · faltan '+money(left))))+'</span>'+
         '<span class="gact"><button class="link" data-part="'+g.id+'">Pagué una parte</button><button class="link" data-pay="'+g.id+'">Marcar pagada</button><button class="link" data-edit="'+g.id+'">Editar</button><button class="link" data-del="'+g.id+'">'+(confirmDel===g.id?'¿Borrar? Tocá de nuevo':'Borrar')+'</button></span></div></div>';
     };
@@ -423,6 +423,35 @@ button.btn:disabled{opacity:.6;cursor:wait}
       .then(next);
     })();
   }
+  // Bitcoin: metas que se deben en BTC; el monto en pesos sale del precio de compra en exchanges argentinos (CriptoYa)
+  function fetchBtc(){
+    return fetch('https://criptoya.com/api/btc/ars/1').then(function(r){ if(!r.ok) throw 0; return r.json(); }).then(function(j){
+      var v=Object.keys(j).map(function(k){ return +(j[k].totalAsk||j[k].ask)||0; }).filter(function(x){return x>0;}).sort(function(a,b){return a-b;});
+      if(!v.length) throw 0; return v[Math.floor(v.length/2)];
+    }).catch(function(){
+      return fetch('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=ars').then(function(r){ return r.json(); }).then(function(j){ var p=j&&j.bitcoin&&+j.bitcoin.ars; if(!(p>0)) throw new Error('No pude leer el precio del bitcoin.'); return p; });
+    });
+  }
+  function btcAmount(g){ return Math.round((+g.btc||0)*(+S.btcPrice||0)); }
+  var btcBusy=false, btcErr='';
+  function refreshBtc(force){
+    if(btcBusy) return; var list=goals().filter(function(g){ return +g.btc>0; });
+    if(!list.length || (!force && S.btcAt && Date.now()-S.btcAt<3600*1000)) return; btcBusy=true;
+    fetchBtc().then(function(p){
+      btcErr=''; S.btcPrice=p; S.btcAt=Date.now(); var any=false;
+      S.goals.forEach(function(g){ if(+g.btc>0 && !g.paid){ var a=btcAmount(g); if(Math.abs(a-(+g.amount||0))>=1){ g.amount=a; any=true; } } });
+      btcBusy=false; if(any) save(); else { persist(); render(); }
+    }).catch(function(e){ btcBusy=false; btcErr=(e&&e.message)||'No pude leer el precio del bitcoin.'; render(); });
+  }
+  function fbtc(x){ return (+x||0).toLocaleString('es-AR',{maximumFractionDigits:8}); }
+  function btcRow(g){
+    if(!(+g.btc>0)) return '';
+    var t='<p class="note btcnote">Debés <b class="num">'+fbtc(g.btc)+' BTC</b>';
+    if(S.btcPrice) t+=' · 1 BTC = '+money(S.btcPrice);
+    if(btcErr) t+=' · '+esc(btcErr);
+    else if(S.btcAt) t+=' · precio '+(new Date(S.btcAt).toDateString()===new Date().toDateString()?'de hoy a las '+new Date(S.btcAt).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'}):'del '+fdate(ymd(new Date(S.btcAt))));
+    return t+' · <button class="link" data-btcrefresh="1">Actualizar</button></p>';
+  }
   function venexRow(g){
     if(!g.link) return '';
     var p=g.prices||[], first=p.length? p[0].a : null, diff=first!=null? (+g.amount||0)-first : 0;
@@ -533,7 +562,9 @@ button.btn:disabled{opacity:.6;cursor:wait}
         g.orig = g.orig || (+g.amount||0);
         v=Math.min(v,+g.amount||0);
         var dec=Math.min(v,avail); S.have=(+S.have||0)-dec;
-        g.parts=(g.parts||[]).concat([{d:TODAY,a:v,dec:dec}]);
+        var pb=(+g.btc>0 && S.btcPrice)? Math.min(+g.btc, v/S.btcPrice) : 0;
+        g.parts=(g.parts||[]).concat([pb?{d:TODAY,a:v,dec:dec,btc:pb}:{d:TODAY,a:v,dec:dec}]);
+        if(pb) g.btc=Math.round((+g.btc-pb)*1e8)/1e8;
         g.amount=Math.round(((+g.amount||0)-v)*100)/100;
         if(g.amount<=0.5){ g.paid=true; g.paidOn=TODAY; g.amount=g.orig; g.fromHave=g.parts.reduce(function(a,x){return a+(+x.dec||0);},0); g.fromEarn=0; }
       });
@@ -541,7 +572,8 @@ button.btn:disabled{opacity:.6;cursor:wait}
     app.querySelectorAll('[data-unpart]').forEach(function(b){ b.onclick=function(){ var id=b.getAttribute('data-unpart');
       S.goals.forEach(function(g){ if(g.id!==id || !g.parts) return;
         S.have=(+S.have||0)+g.parts.reduce(function(a,x){return a+(+x.dec||0);},0);
-        g.amount=g.orig||g.amount; delete g.parts; delete g.orig; });
+        var bb=g.parts.reduce(function(a,x){return a+(+x.btc||0);},0); if(bb) g.btc=Math.round(((+g.btc||0)+bb)*1e8)/1e8;
+        g.amount=bb&&S.btcPrice? btcAmount(g) : (g.orig||g.amount); delete g.parts; delete g.orig; });
       save(); }; });
   }
   // Máximo de horas por día: si el plan pide más, se trabaja el máximo y se avisa qué meta no llega y cuándo se completa
@@ -564,12 +596,15 @@ button.btn:disabled{opacity:.6;cursor:wait}
       '<label for="gamt">Monto ($)<input id="gamt" type="text" class="money" min="0" step="100" value="'+(g.amount||'')+'"></label>'+
       (g.flex? '<label for="ghrs">Horas por día que podés trabajar<input id="ghrs" type="number" min="0.5" max="16" step="0.5" value="'+esc(g.hrs)+'"></label>' :
       '<label for="gdue">'+(g.id==='new'?'Vence (primera cuota)':'Vence')+'<input id="gdue" type="date" value="'+(g.due||'')+'"></label>')+
+      '<label for="gbtc">Bitcoins que debés (opcional)<input id="gbtc" type="text" inputmode="decimal" value="'+(+g.btc>0?String(g.btc).replace('.',','):'')+'" placeholder="Ej: 0,025"></label>'+
       (g.id==='new'?'<label for="gcuotas">Cuotas mensuales<input id="gcuotas" type="number" min="1" max="36" step="1" value="1"></label>':'')+'</div>'+
       '<div class="row"><label for="glink">Link de Venex o Mercado Libre (opcional)<input id="glink" type="url" inputmode="url" value="'+esc(g.link||'')+'" placeholder="https://..."></label></div>'+
       (g.flex?'<label class="chk"><input id="gflex" type="checkbox" checked> Fecha automática (se mueve sola si cambian tus otras metas)</label>':'')+
+      '<p class="note" id="btcprev">'+btcPrev(g.btc)+'</p>'+
       (g.id==='new'?'<p class="note">Si es algo que pagás todos los meses, poné cuántas cuotas son y se crea una meta por mes con el mismo monto.</p>':'')+
       '<p class="note" id="gerr"></p><div class="row"><button class="btn" id="savegoal" data-id="'+g.id+'">Guardar meta</button><button class="btn ghost" id="cancelgoal">Cancelar</button></div></div>';
   }
+  function btcPrev(b){ b=+b||0; if(!(b>0)) return 'Si la deuda es en bitcoins, poné cuántos y el monto en pesos se calcula solo con el precio del día.'; return S.btcPrice? fbtc(b)+' BTC son <b class="num">'+money(b*S.btcPrice)+'</b> hoy (1 BTC = '+money(S.btcPrice)+').' : 'Busco el precio del bitcoin al guardar.'; }
   function prev(g){ g=+g||0; return g>0 ? 'Te quedan <b class="num">'+money(g*keep())+'</b> después de restar el '+S.pct+'% ('+money(g-g*keep())+').' : 'Poné lo que ganaste y te muestro cuánto te queda.'; }
   function stat(l,v){ return '<div class="stat"><span class="l">'+l+'</span><span class="v">'+v+'</span></div>'; }
   function cap(s){ return s.charAt(0).toUpperCase()+s.slice(1); }
@@ -640,17 +675,21 @@ button.btn:disabled{opacity:.6;cursor:wait}
     app.querySelectorAll('[data-star]').forEach(function(b){ b.onclick=function(){ var id=b.getAttribute('data-star');
       S.goals.forEach(function(g){ if(g.id===id){ if(g.star) delete g.star; else g.star=true; } }); save(); }; });
     bindPart();
+    app.querySelectorAll('[data-btcrefresh]').forEach(function(b){ b.onclick=function(e){ e.stopPropagation(); refreshBtc(true); }; });
+    var bi=document.getElementById('gbtc'); if(bi){ bi.oninput=function(){ var b=num('gbtc'); document.getElementById('btcprev').innerHTML=btcPrev(b); if(b>0 && S.btcPrice){ var ga=document.getElementById('gamt'); ga.value=fmtMoneyIn(Math.round(b*S.btcPrice)); } }; if(!S.btcPrice) fetchBtc().then(function(p){ S.btcPrice=p; S.btcAt=Date.now(); var el=document.getElementById('btcprev'); if(el) el.innerHTML=btcPrev(num('gbtc')); }).catch(function(){}); }
     on('pastdays',function(){ showPast=!showPast; render(); });
     on('moremonths',function(){ showAll=!showAll; render(); });
     on('addgoal',function(){ editing='new'; render(); var n=document.getElementById('gname'); if(n) n.focus(); });
     on('cancelgoal',function(){ editing=null; render(); });
     on('savegoal',function(){
-      var name=document.getElementById('gname').value.trim(), amt=num('gamt'), err=document.getElementById('gerr');
+      var name=document.getElementById('gname').value.trim(), amt=num('gamt'), err=document.getElementById('gerr'), btc=num('gbtc');
+      if(btc>0 && S.btcPrice) amt=Math.round(btc*S.btcPrice); else if(btc>0 && !(amt>0)) amt=1;
+      var setBtc=function(g){ if(btc>0){ if(g.btc!==btc){ g.btc=btc; if(g.parts){ delete g.parts; delete g.orig; } } } else delete g.btc; return g; };
       var fx=document.getElementById('gflex'), hrsIn=document.getElementById('ghrs');
       if(fx && fx.checked){
         var hh=num('ghrs'); if(!name){ err.textContent='Ponele un nombre a la meta.'; return; } if(!(amt>0)){ err.textContent='Poné cuánta plata necesitás.'; return; }
         if(!(hh>0)){ err.textContent='Poné cuántas horas por día podés trabajar.'; return; }
-        S.goals.forEach(function(g){ if(g.id===editing){ g.name=name; g.amount=amt; g.hrs=hh; withLink(g, val('glink')); } }); editing=null; save(); return;
+        S.goals.forEach(function(g){ if(g.id===editing){ g.name=name; g.amount=amt; g.hrs=hh; withLink(g, val('glink')); setBtc(g); } }); editing=null; save(); if(btc>0) refreshBtc(true); return;
       }
       if(fx && !fx.checked){ S.goals.forEach(function(g){ if(g.id===editing){ delete g.flex; delete g.hrs; delete g.flexAt; delete g.noDate; } }); save(); return; }
       var due=document.getElementById('gdue').value;
@@ -660,10 +699,10 @@ button.btn:disabled{opacity:.6;cursor:wait}
       if(due < S.start){ err.textContent='El vencimiento tiene que ser después del '+fdate(S.start)+' (el día en que empezás a contar).'; return; }
       if(editing==='new'){
         var n=Math.max(1,Math.min(36,Math.round(num('gcuotas')||1))), base=Date.now().toString(36);
-        for(var i=0;i<n;i++) S.goals.push(withLink({id:'g'+base+'_'+i,name:n>1? name+' ('+(i+1)+'/'+n+')' : name,amount:amt,due:addMonths(due,i)}, val('glink')));
+        for(var i=0;i<n;i++) S.goals.push(setBtc(withLink({id:'g'+base+'_'+i,name:n>1? name+' ('+(i+1)+'/'+n+')' : name,amount:amt,due:addMonths(due,i)}, val('glink'))));
       }
-      else S.goals.forEach(function(g){ if(g.id===editing){ g.name=name; g.amount=amt; g.due=due; withLink(g, val('glink')); } });
-      editing=null; save();
+      else S.goals.forEach(function(g){ if(g.id===editing){ g.name=name; g.amount=amt; g.due=due; withLink(g, val('glink')); setBtc(g); } });
+      editing=null; save(); if(btc>0) refreshBtc(true);
     });
     var gi=document.getElementById('gin'); if(gi) gi.oninput=function(){ document.getElementById('netprev').innerHTML=prev(num('gin')); };
     on('saveday',function(){
@@ -798,8 +837,8 @@ button.btn:disabled{opacity:.6;cursor:wait}
 
   render();
   pull();
-  refreshPrices();
-  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'){ pull(); refreshPrices(); } });
+  refreshPrices(); refreshBtc();
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'){ pull(); refreshPrices(); refreshBtc(); } });
   window.addEventListener('online',function(){ pull(); });
   if(navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function(){});
   if('serviceWorker' in navigator && location.protocol!=='file:'){
