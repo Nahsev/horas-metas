@@ -105,6 +105,9 @@ button.link{font:inherit;font-size:.8rem;background:none;border:0;padding:0;colo
 input[type=text],input[type=url]{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%;min-width:0}
 .day.due{border-color:var(--accent);border-width:2px}
 .day.due .q.vence,.day.due .q:only-of-type{color:var(--accent);font-weight:600}
+button.link.godue{color:inherit;font-size:inherit;text-decoration:underline dotted;text-underline-offset:3px}
+.day.flash{animation:flash 1.6s ease-out 2}
+@keyframes flash{0%{box-shadow:0 0 0 0 var(--accent)}30%{box-shadow:0 0 0 6px var(--accent)}100%{box-shadow:0 0 0 0 transparent}}
 .day .h.todo{color:var(--accent);font-size:1.05rem}
 .goal.paid{opacity:.75}
 .venexnote{margin:0}
@@ -265,7 +268,7 @@ button.btn:disabled{opacity:.6;cursor:wait}
       if(editing===g.id){ h += goalForm(g); return; }
       h += '<div class="goal '+st+'"><div class="gtop"><div class="gname"><button class="starbtn" data-star="'+g.id+'" aria-pressed="'+(g.star?'true':'false')+'" title="'+(g.star?'Quitar de destacadas':'Destacar')+'">'+(g.star?'★':'☆')+'</button>'+esc(g.name)+'</div><div class="gamt num">'+money(g.amount)+'</div></div>'+
         '<div class="gbar"><i style="width:'+p.toFixed(1)+'%"></i></div>'+partRow(g)+venexRow(g)+
-        '<div class="gtop note"><span>'+(left<=1?'✓ Cubierta':(g.flex? (g.noDate?'Con '+hm(+g.hrs)+' por día no llegás en 5 años':'Fecha automática: '+fdate(g.due)+' · trabajando '+hm(+g.hrs)+' por día · faltan '+money(left)) : (g.due<TODAY?'Venció el '+fdate(g.due)+' · faltaron '+money(left):'Vence el '+fdate(g.due)+' · faltan '+money(left))))+'</span>'+
+        '<div class="gtop note"><span>'+(left<=1?'✓ Cubierta':(g.flex? (g.noDate?'Con '+hm(+g.hrs)+' por día no llegás en 5 años':goDay(g.due,'Fecha automática: '+fdate(g.due))+' · trabajando '+hm(+g.hrs)+' por día · faltan '+money(left)) : (g.due<TODAY?goDay(g.due,'Venció el '+fdate(g.due))+' · faltaron '+money(left):goDay(g.due,'Vence el '+fdate(g.due))+' · faltan '+money(left))))+'</span>'+
         '<span class="gact"><button class="link" data-part="'+g.id+'">Pagué una parte</button><button class="link" data-pay="'+g.id+'">Marcar pagada</button><button class="link" data-edit="'+g.id+'">Editar</button><button class="link" data-del="'+g.id+'">'+(confirmDel===g.id?'¿Borrar? Tocá de nuevo':'Borrar')+'</button></span></div></div>';
     });
     if(editing==='new') h += goalForm({id:'new',name:'',amount:'',due:''});
@@ -394,6 +397,17 @@ button.btn:disabled{opacity:.6;cursor:wait}
     if(Math.abs(diff)>=1 && p.length) t+=' · '+(diff>0?'subió ':'bajó ')+money(Math.abs(diff))+' desde el '+fdate(p[0].d);
     if(g.stock===false) t+=' · <b>sin stock</b>';
     return t+'</p>';
+  }
+  // Botón que lleva al día del calendario (vencimiento o fecha en que se termina de pagar)
+  function goDay(k, txt){ return k? '<button class="link godue" data-goto="'+esc(k)+'" title="Ver ese día en el calendario">'+txt+'</button>' : txt; }
+  function gotoDay(k){
+    var calFrom = S.calFrom || '2026-12-16', tn=parse(TODAY), limit=ymd(new Date(tn.getFullYear(), tn.getMonth()+2, 0));
+    if(k<calFrom) showPast=true;
+    if(k>limit) showAll=true;
+    render();
+    var el=app.querySelector('.day[data-k="'+k+'"]'); if(!el) return;
+    el.scrollIntoView({behavior:'smooth',block:'center'});
+    el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
   }
   function withLink(g, raw){ var l=venexLink(raw); if(l){ if(g.link!==l){ g.link=l; delete g.priceAt; } } else if(String(raw||'').trim()===''){ delete g.link; delete g.prices; delete g.priceAt; delete g.stock; delete g.priceErr; } return g; }
   var prop = {name:'',amount:'',hrs:'',link:''}, propMsg='';
@@ -553,6 +567,7 @@ button.btn:disabled{opacity:.6;cursor:wait}
   function bind(){
     bindMoney();
     app.querySelectorAll('.day').forEach(function(b){ b.onclick=function(){ sel = b.getAttribute('data-k'); render(); var i=document.getElementById('gin'); if(i) i.focus(); }; });
+    app.querySelectorAll('[data-goto]').forEach(function(b){ b.onclick=function(){ gotoDay(b.getAttribute('data-goto')); }; });
     app.querySelectorAll('[data-edit]').forEach(function(b){ b.onclick=function(){ editing=b.getAttribute('data-edit'); confirmDel=null; render(); }; });
     app.querySelectorAll('[data-del]').forEach(function(b){ b.onclick=function(){ var id=b.getAttribute('data-del');
       if(confirmDel!==id){ confirmDel=id; render(); return; }
