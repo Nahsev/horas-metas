@@ -183,7 +183,7 @@ button.btn:disabled{opacity:.6;cursor:wait}
   // parte de los pagos que salió de lo ganado (lo que salió de los ahorros ya se restó de "have")
   function spentSum(){ return S.goals.reduce(function(a,g){ return a+(g.paid?(+g.fromEarn||0):0); },0); }
   function paidSum(){ return S.goals.reduce(function(a,g){ return a+(g.paid?(+g.amount||0):0); },0); }
-  function goals(){ return S.goals.filter(function(g){return !g.paid;}).sort(function(a,b){ return a.due<b.due?-1:a.due>b.due?1:0; }); }
+  function goals(){ return S.goals.filter(function(g){return !g.paid;}).sort(function(a,b){ return a.due<b.due?-1:a.due>b.due?1:(a.flex&&b.flex? ((b.star?1:0)-(a.star?1:0)) || ((a.flexAt||0)-(b.flexAt||0)) : 0); }); }
   function lastDue(){ var g=goals(); return g.length? g[g.length-1].due : S.start; }
   function days(){ var out=[], d=parse(S.start), e=parse(lastDue()); while(d<=e){ out.push(ymd(d)); d=add(d,1);} return out; }
   function netRate(){
@@ -249,8 +249,11 @@ button.btn:disabled{opacity:.6;cursor:wait}
     var all=S.goals, fixed=all.filter(function(g){ return !(g.flex && !g.paid); });
     try{
       S.goals=fixed.slice(); var c0=calc();
+      // cada una se paga después de la anterior: nunca puede quedar antes que una de más arriba
+      var prevDue=null, prevNo=false;
       flex.forEach(function(g){ var r=simulate(+g.hrs||1, +g.amount||0, c0);
-        if(r.due){ g.due=r.due; delete g.noDate; } else g.noDate=true;
+        if(r.due && !prevNo){ g.due = (prevDue && r.due<prevDue) ? prevDue : r.due; delete g.noDate; prevDue=g.due; }
+        else { g.noDate=true; prevNo=true; }
         S.goals.push(g); });
     } finally { S.goals=all; }
   }
