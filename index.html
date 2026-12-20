@@ -88,6 +88,8 @@ button.btn:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .note{font-size:.8rem;color:var(--muted)}
 details summary{cursor:pointer;font-family:var(--display);font-weight:600;font-size:1.05rem}
 .goals{display:flex;flex-direction:column;gap:10px}
+.ggroup{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:8px 2px -2px;font-weight:600;font-size:.9rem;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.ggroup .note{text-transform:none;letter-spacing:0;font-weight:400}
 .goal{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
 .goal.ok{border-color:var(--ok)} .goal.miss{border-color:var(--miss)}
 .goal.star{border:2px solid var(--star);background:var(--starbg)}
@@ -287,8 +289,10 @@ button.btn:disabled{opacity:.6;cursor:wait}
     h += '<div class="goal have"><div class="row"><label for="havein">Plata que tengo ahora ($)<input id="havein" type="text" class="money" min="0" step="100" inputmode="decimal" value="'+Math.round(Math.max(0,c.done))+'"></label><button class="btn ghost" id="savehave">Corregir</button></div>'+
       '<p class="note">Se suma solo lo que vas cargando en el calendario (ya sin el '+S.pct+'%) y se resta lo que marcás como pagado. Si no coincide con lo que tenés de verdad, poné el número real y tocá Corregir.</p>'+
       (apartSum()>0?'<p class="note">Anotado aparte (no se suma): <b class="num">'+money(apartSum())+'</b> brutos.</p>':'')+'</div><div class="goals">';
-    var shownGoals=goals().filter(function(g){return g.star;}).concat(goals().filter(function(g){return !g.star;}));
-    shownGoals.forEach(function(g){
+    var starFirst=function(l){ return l.filter(function(g){return g.star;}).concat(l.filter(function(g){return !g.star;})); };
+    var withDate=starFirst(goals().filter(function(g){return !g.flex;})), autoDate=starFirst(goals().filter(function(g){return g.flex;}));
+    var groupH=function(t,n,note){ return '<div class="ggroup"><span>'+t+' ('+n+')</span>'+(note?'<span class="note">'+note+'</span>':'')+'</div>'; };
+    var goalCard=function(g){
       var got=c.al[g.id]||0, left=Math.max(0,(+g.amount||0)-got), p=g.amount? Math.min(100,got/g.amount*100):0;
       var st = (left<=1 ? 'ok' : (g.due<TODAY ? 'miss' : ''))+(g.star?' star':'');
       if(editing===g.id){ h += goalForm(g); return; }
@@ -296,7 +300,12 @@ button.btn:disabled{opacity:.6;cursor:wait}
         '<div class="gbar"><i style="width:'+p.toFixed(1)+'%"></i></div>'+partRow(g)+venexRow(g)+
         '<div class="gtop note"><span>'+(left<=1?'✓ Cubierta':(g.flex? (g.noDate?'Con '+hm(+g.hrs)+' por día no llegás en 5 años':goDay(g.due,'Fecha automática: '+fdate(g.due))+' · trabajando '+hm(+g.hrs)+' por día · faltan '+money(left)) : (g.due<TODAY?goDay(g.due,'Venció el '+fdate(g.due))+' · faltaron '+money(left):goDay(g.due,'Vence el '+fdate(g.due))+' · faltan '+money(left))))+'</span>'+
         '<span class="gact"><button class="link" data-part="'+g.id+'">Pagué una parte</button><button class="link" data-pay="'+g.id+'">Marcar pagada</button><button class="link" data-edit="'+g.id+'">Editar</button><button class="link" data-del="'+g.id+'">'+(confirmDel===g.id?'¿Borrar? Tocá de nuevo':'Borrar')+'</button></span></div></div>';
-    });
+    };
+    var both=withDate.length&&autoDate.length;
+    if(both) h += groupH('Con fecha de vencimiento', withDate.length);
+    withDate.forEach(goalCard);
+    if(both) h += groupH('Sin fecha', autoDate.length, 'La fecha se calcula sola con lo que te queda después de las de arriba.');
+    autoDate.forEach(goalCard);
     if(editing==='new') h += goalForm({id:'new',name:'',amount:'',due:''});
     h += '</div>';
     var paidList = S.goals.filter(function(g){return g.paid;});
