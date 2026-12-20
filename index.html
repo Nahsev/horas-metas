@@ -105,6 +105,7 @@ button.link{font:inherit;font-size:.8rem;background:none;border:0;padding:0;colo
 input[type=text],input[type=url]{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%;min-width:0}
 .day.due{border-color:var(--accent);border-width:2px}
 .day.due .q.vence,.day.due .q:only-of-type{color:var(--accent);font-weight:600}
+[data-goal-due]{cursor:pointer}
 button.link.godue{color:inherit;font-size:inherit;text-decoration:underline dotted;text-underline-offset:3px}
 .day.flash{animation:flash 1.6s ease-out 2}
 @keyframes flash{0%{box-shadow:0 0 0 0 var(--accent)}30%{box-shadow:0 0 0 6px var(--accent)}100%{box-shadow:0 0 0 0 transparent}}
@@ -266,7 +267,7 @@ button.btn:disabled{opacity:.6;cursor:wait}
       var got=c.al[g.id]||0, left=Math.max(0,(+g.amount||0)-got), p=g.amount? Math.min(100,got/g.amount*100):0;
       var st = (left<=1 ? 'ok' : (g.due<TODAY ? 'miss' : ''))+(g.star?' star':'');
       if(editing===g.id){ h += goalForm(g); return; }
-      h += '<div class="goal '+st+'"><div class="gtop"><div class="gname"><button class="starbtn" data-star="'+g.id+'" aria-pressed="'+(g.star?'true':'false')+'" title="'+(g.star?'Quitar de destacadas':'Destacar')+'">'+(g.star?'★':'☆')+'</button>'+esc(g.name)+'</div><div class="gamt num">'+money(g.amount)+'</div></div>'+
+      h += '<div class="goal '+st+'"'+(g.due&&!g.noDate?' data-goal-due="'+esc(g.due)+'" title="Tocá para ver el día en el calendario"':'')+'><div class="gtop"><div class="gname"><button class="starbtn" data-star="'+g.id+'" aria-pressed="'+(g.star?'true':'false')+'" title="'+(g.star?'Quitar de destacadas':'Destacar')+'">'+(g.star?'★':'☆')+'</button>'+esc(g.name)+'</div><div class="gamt num">'+money(g.amount)+'</div></div>'+
         '<div class="gbar"><i style="width:'+p.toFixed(1)+'%"></i></div>'+partRow(g)+venexRow(g)+
         '<div class="gtop note"><span>'+(left<=1?'✓ Cubierta':(g.flex? (g.noDate?'Con '+hm(+g.hrs)+' por día no llegás en 5 años':goDay(g.due,'Fecha automática: '+fdate(g.due))+' · trabajando '+hm(+g.hrs)+' por día · faltan '+money(left)) : (g.due<TODAY?goDay(g.due,'Venció el '+fdate(g.due))+' · faltaron '+money(left):goDay(g.due,'Vence el '+fdate(g.due))+' · faltan '+money(left))))+'</span>'+
         '<span class="gact"><button class="link" data-part="'+g.id+'">Pagué una parte</button><button class="link" data-pay="'+g.id+'">Marcar pagada</button><button class="link" data-edit="'+g.id+'">Editar</button><button class="link" data-del="'+g.id+'">'+(confirmDel===g.id?'¿Borrar? Tocá de nuevo':'Borrar')+'</button></span></div></div>';
@@ -567,6 +568,7 @@ button.btn:disabled{opacity:.6;cursor:wait}
   function bind(){
     bindMoney();
     app.querySelectorAll('.day').forEach(function(b){ b.onclick=function(){ sel = b.getAttribute('data-k'); render(); var i=document.getElementById('gin'); if(i) i.focus(); }; });
+    app.querySelectorAll('[data-goal-due]').forEach(function(card){ card.onclick=function(ev){ if(ev.target.closest('button,a,input,label,select,textarea,summary')) return; if(String(window.getSelection&&getSelection())) return; gotoDay(card.getAttribute('data-goal-due')); }; });
     app.querySelectorAll('[data-goto]').forEach(function(b){ b.onclick=function(){ gotoDay(b.getAttribute('data-goto')); }; });
     app.querySelectorAll('[data-edit]').forEach(function(b){ b.onclick=function(){ editing=b.getAttribute('data-edit'); confirmDel=null; render(); }; });
     app.querySelectorAll('[data-del]').forEach(function(b){ b.onclick=function(){ var id=b.getAttribute('data-del');
