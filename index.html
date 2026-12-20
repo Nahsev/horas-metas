@@ -123,6 +123,8 @@ button.link.godue{color:inherit;font-size:inherit;text-decoration:underline dott
 .partnote{margin:0}
 .paidbox{display:flex;flex-direction:column;gap:10px}
 .paidbox summary{cursor:pointer;font-weight:600;color:var(--ok);margin-bottom:8px}
+.offbox summary{color:var(--muted)}
+.goal.off{opacity:.6}
 .gact{flex-wrap:wrap}
 .sim summary{font-size:1.05rem}
 .simres{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;padding:12px;border-radius:10px;background:var(--bg)}
@@ -185,7 +187,7 @@ button.btn:disabled{opacity:.6;cursor:wait}
   // parte de los pagos que salió de lo ganado (lo que salió de los ahorros ya se restó de "have")
   function spentSum(){ return S.goals.reduce(function(a,g){ return a+(g.paid?(+g.fromEarn||0):0); },0); }
   function paidSum(){ return S.goals.reduce(function(a,g){ return a+(g.paid?(+g.amount||0):0); },0); }
-  function goals(){ return S.goals.filter(function(g){return !g.paid;}).sort(function(a,b){ return a.due<b.due?-1:a.due>b.due?1:(a.flex&&b.flex? ((b.star?1:0)-(a.star?1:0)) || ((a.flexAt||0)-(b.flexAt||0)) : 0); }); }
+  function goals(){ return S.goals.filter(function(g){return !g.paid && !g.off;}).sort(function(a,b){ return a.due<b.due?-1:a.due>b.due?1:(a.flex&&b.flex? ((b.star?1:0)-(a.star?1:0)) || ((a.flexAt||0)-(b.flexAt||0)) : 0); }); }
   function lastDue(){ var g=goals(); return g.length? g[g.length-1].due : S.start; }
   function days(){ var out=[], d=parse(S.start), e=parse(lastDue()); while(d<=e){ out.push(ymd(d)); d=add(d,1);} return out; }
   function netRate(){
@@ -227,7 +229,7 @@ button.btn:disabled{opacity:.6;cursor:wait}
   }
 
   // Orden de las metas con fecha automática: primero las destacadas, después según el orden que elegiste (flexAt)
-  function flexOrder(){ return S.goals.filter(function(g){ return g.flex && !g.paid; }).sort(function(a,b){ return ((b.star?1:0)-(a.star?1:0)) || ((a.flexAt||0)-(b.flexAt||0)); }); }
+  function flexOrder(){ return S.goals.filter(function(g){ return g.flex && !g.paid && !g.off; }).sort(function(a,b){ return ((b.star?1:0)-(a.star?1:0)) || ((a.flexAt||0)-(b.flexAt||0)); }); }
   // Sube (dir=-1) o baja (dir=1) una meta automática; se intercambia con la vecina del mismo grupo (destacadas / no destacadas)
   function moveFlex(id, dir){
     var list=flexOrder(), i=-1; list.forEach(function(g,k){ if(g.id===id) i=k; });
@@ -262,7 +264,7 @@ button.btn:disabled{opacity:.6;cursor:wait}
   function render(){
     resolveFlex();
     var c = calc(), mp = maxPlan(c), pct = c.total? Math.min(100, c.done/c.total*100):0, h = '';
-    h += '<header><h1>Horas para mis metas</h1><p class="sub">'+(goals().length? goals().length+' meta'+(goals().length===1?'':'s')+' pendiente'+(goals().length===1?'':'s')+' · '+money(c.total)+' en total':(S.goals.length?'Todas tus metas están pagadas':'Todavía no cargaste metas'))+' · te quedás con el '+(100-S.pct)+'% de lo que ganás</p></header>';
+    h += '<header><h1>Horas para mis metas</h1><p class="sub">'+(goals().length? goals().length+' meta'+(goals().length===1?'':'s')+' pendiente'+(goals().length===1?'':'s')+' · '+money(c.total)+' en total':(S.goals.length?(S.goals.some(function(g){return g.off&&!g.paid;})?'No tenés metas activas':'Todas tus metas están pagadas'):'Todavía no cargaste metas'))+' · te quedás con el '+(100-S.pct)+'% de lo que ganás</p></header>';
     h += '<section class="hero">';
     if(!goals().length){
       h += '<div class="big"><span class="n">—</span><span class="u">agregá una meta abajo para calcular tus horas</span></div>';
@@ -299,7 +301,7 @@ button.btn:disabled{opacity:.6;cursor:wait}
       h += '<div class="goal '+st+'"'+(g.due&&!g.noDate?' data-goal-due="'+esc(g.due)+'" title="Tocá para ver el día en el calendario"':'')+'><div class="gtop"><div class="gname"><button class="starbtn" data-star="'+g.id+'" aria-pressed="'+(g.star?'true':'false')+'" title="'+(g.star?'Quitar de destacadas':'Destacar')+'">'+(g.star?'★':'☆')+'</button>'+esc(g.name)+moveBtns(g)+'</div><div class="gamt num">'+money(g.amount)+'</div></div>'+
         '<div class="gbar"><i style="width:'+p.toFixed(1)+'%"></i></div>'+partRow(g)+btcRow(g)+venexRow(g)+
         '<div class="gtop note"><span>'+(left<=1?'✓ Cubierta':(g.flex? (g.noDate?'Con '+hm(+g.hrs)+' por día no llegás en 5 años':goDay(g.due,'Fecha automática: '+fdate(g.due))+' · trabajando '+hm(+g.hrs)+' por día · faltan '+money(left)) : (g.due<TODAY?goDay(g.due,'Venció el '+fdate(g.due))+' · faltaron '+money(left):goDay(g.due,'Vence el '+fdate(g.due))+' · faltan '+money(left))))+'</span>'+
-        '<span class="gact"><button class="link" data-part="'+g.id+'">Pagué una parte</button><button class="link" data-pay="'+g.id+'">Marcar pagada</button><button class="link" data-edit="'+g.id+'">Editar</button><button class="link" data-del="'+g.id+'">'+(confirmDel===g.id?'¿Borrar? Tocá de nuevo':'Borrar')+'</button></span></div></div>';
+        '<span class="gact"><button class="link" data-part="'+g.id+'">Pagué una parte</button><button class="link" data-pay="'+g.id+'">Marcar pagada</button><button class="link" data-edit="'+g.id+'">Editar</button><button class="link" data-off="'+g.id+'" title="La saca de las cuentas sin borrarla">Desactivar</button><button class="link" data-del="'+g.id+'">'+(confirmDel===g.id?'¿Borrar? Tocá de nuevo':'Borrar')+'</button></span></div></div>';
     };
     var both=withDate.length&&autoDate.length;
     if(both) h += groupH('Con fecha de vencimiento', withDate.length);
@@ -308,6 +310,15 @@ button.btn:disabled{opacity:.6;cursor:wait}
     autoDate.forEach(goalCard);
     if(editing==='new') h += goalForm({id:'new',name:'',amount:'',due:''});
     h += '</div>';
+    var offList = S.goals.filter(function(g){return g.off && !g.paid;});
+    if(offList.length){
+      h += '<details class="paidbox offbox"><summary>Desactivadas ('+offList.length+') · '+money(offList.reduce(function(a,g){return a+(+g.amount||0);},0))+'</summary><div class="goals">';
+      offList.forEach(function(g){
+        h += '<div class="goal off"><div class="gtop"><div class="gname">'+esc(g.name)+'</div><div class="gamt num">'+money(g.amount)+'</div></div>'+
+          '<div class="gtop note"><span>'+(g.flex?'Fecha automática':'Vence el '+fdate(g.due))+'</span><span class="gact"><button class="link" data-on="'+g.id+'">Activar</button><button class="link" data-del="'+g.id+'">'+(confirmDel===g.id?'¿Borrar? Tocá de nuevo':'Borrar')+'</button></span></div></div>';
+      });
+      h += '</div><p class="note">Las metas desactivadas no cuentan para las horas ni para el calendario. Activala y vuelve a su lugar.</p></details>';
+    }
     var paidList = S.goals.filter(function(g){return g.paid;});
     if(paidList.length){
       h += '<details class="paidbox"><summary>Pagadas ('+paidList.length+') · '+money(c.paid)+'</summary><div class="goals">';
@@ -675,6 +686,8 @@ button.btn:disabled{opacity:.6;cursor:wait}
     app.querySelectorAll('[data-star]').forEach(function(b){ b.onclick=function(){ var id=b.getAttribute('data-star');
       S.goals.forEach(function(g){ if(g.id===id){ if(g.star) delete g.star; else g.star=true; } }); save(); }; });
     bindPart();
+    app.querySelectorAll('[data-off]').forEach(function(b){ b.onclick=function(e){ e.stopPropagation(); var id=b.getAttribute('data-off'); S.goals.forEach(function(g){ if(g.id===id) g.off=true; }); save(); }; });
+    app.querySelectorAll('[data-on]').forEach(function(b){ b.onclick=function(e){ e.stopPropagation(); var id=b.getAttribute('data-on'); S.goals.forEach(function(g){ if(g.id===id) delete g.off; }); save(); }; });
     app.querySelectorAll('[data-btcrefresh]').forEach(function(b){ b.onclick=function(e){ e.stopPropagation(); refreshBtc(true); }; });
     var bi=document.getElementById('gbtc'); if(bi){ bi.oninput=function(){ var b=num('gbtc'); document.getElementById('btcprev').innerHTML=btcPrev(b); if(b>0 && S.btcPrice){ var ga=document.getElementById('gamt'); ga.value=fmtMoneyIn(Math.round(b*S.btcPrice)); } }; if(!S.btcPrice) fetchBtc().then(function(p){ S.btcPrice=p; S.btcAt=Date.now(); var el=document.getElementById('btcprev'); if(el) el.innerHTML=btcPrev(num('gbtc')); }).catch(function(){}); }
     on('pastdays',function(){ showPast=!showPast; render(); });
